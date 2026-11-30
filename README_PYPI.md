@@ -95,11 +95,10 @@ frequencies, and IR and Raman output paths.
 
 ## Examples
 
-![IR and Raman spectra for bulk, slab, wire, and molecular examples](https://raw.githubusercontent.com/xdzhu/ZStar/main/docs/paper_figures/spectroscopy_across_dimensions.png)
+![IR and Raman spectra for bulk, slab, wire, and molecular examples](https://raw.githubusercontent.com/xdzhu/ZStar/main/docs/paper_figures/manuscript_spectroscopy.png)
 
-The four-dimensional examples compare calculated spectra with literature
-frequencies or published curves. Relative Raman intensities for Sb2S3 remain
-different from the reference; the examples document this limitation explicitly.
+The four rows compare ABACUS and VASP spectra with literature frequencies or
+curves. The VASP IR spectrum for Sb2S3 uses finite-displacement Born charges.
 Full inputs, results, and bilingual tutorials are in the
 [GitHub example library](https://github.com/xdzhu/ZStar/tree/main/examples).
 
@@ -381,7 +380,7 @@ polarization magnitudes.
 If you use ZStar, please cite the software article:
 
 ```bibtex
-@misc{Zhu2026ZSar,
+@misc{Zhu2026ZStar,
   title        = {ZStar: A unified toolkit for polarization, Born effective charges, dielectric and piezoelectric responses, and infrared and Raman spectra},
   author       = {Zhu, Xudong and Li, Junhong and Jin, Gan and Guan, Zheng and Zhang, Meng and He, Lixin},
   year         = {2026},

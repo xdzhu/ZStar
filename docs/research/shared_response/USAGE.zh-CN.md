@@ -1,6 +1,6 @@
 # Unified BEC 与 Gamma 声子工作流
 
-本教程适用于已发布的 ZStar 0.3.1，安装命令为 `pip install zstar==0.3.1`。
+使用 `pip install -U zstar` 安装或更新 ZStar。
 带日期的研究报告保留其历史范围。实测对照与
 数值收敛边界见 [DIRECT_VALIDATION.md](DIRECT_VALIDATION.md)。
 

@@ -1,6 +1,18 @@
 # ZStar Validation Record
 
-## Current Release: 0.3.3
+## Current release: 0.4.0
+
+The v0.4.0 release workflow ran the package tests and verified the wheel in
+an independent environment. Release verification also confirmed that the
+GitHub and PyPI wheels and source archives have matching SHA-256 hashes.
+The PyPI wheel was installed separately and its version and Hot-Ham CLI
+entry point were checked.
+
+[GitHub Release](https://github.com/xdzhu/ZStar/releases/tag/v0.4.0) |
+[PyPI](https://pypi.org/project/zstar/0.4.0/) |
+[Release checks](https://github.com/xdzhu/ZStar/actions/runs/45384183495)
+
+## Earlier release: 0.3.3
 
 The 0.3.3 release candidate passes 393 package tests, 30 installed CLI checks,
 and dry runs for all 40 indexed public examples. A clean wheel installation
@@ -398,7 +410,7 @@ physical origin of that latter mode remains unresolved.
 The current publication-quality validation figures, plotting code, compact source data, and
 hashes are archived in [docs/paper_figures](paper_figures/README.md):
 
-- [IR/Raman comparison across all four dimensionalities](paper_figures/spectroscopy_across_dimensions.png)
+- [IR/Raman comparison across all four dimensionalities](paper_figures/manuscript_spectroscopy.png)
 - [Bulk and two-dimensional dielectric response](paper_figures/dielectric_response_examples.png)
 - [Two-dimensional electrostatic-potential analysis](paper_figures/potential_examples_2d.png)
 

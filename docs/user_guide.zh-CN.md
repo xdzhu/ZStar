@@ -255,7 +255,7 @@ ZStar 要求 Python 3.9 或更高版本。
 
 仓库中的 `examples/` 目录提供可复现输入和保留结果。PyPI 安装包不包含案例目录。
 参见[可复现基准](../examples/Benchmarks/README.zh-CN.md)
-及[本轮验证记录](research/PUBLICATION_REVISION_20260904.md)。
+及[版本验证记录](validation.zh-CN.md)。
 
 从 PyPI 安装：
 
@@ -828,22 +828,20 @@ VASP 薄层可使用 `--dim 2 --modes-phonopy qpoints.yaml` 提供已归档的 P
 [docs/paper_figures](paper_figures/README.md)。
 
 <p align="center">
-  <img src="paper_figures/spectroscopy_across_dimensions.png" alt="体材料、二维片层、一维纳米线与分子的 IR 和 Raman 谱" width="820">
+  <img src="paper_figures/manuscript_spectroscopy.png" alt="体材料、二维片层、一维纳米线与分子的 IR 和 Raman 谱" width="820">
 </p>
 
-四行对比图展示四方 HfO2（`3D, bulk`）、单层 MoS2
-（`2D, slab`）、Sb2S3（`1D, nanowire`）和 CH4（`0D, molecule`）。PBEsol HfO2 行包含全部 15 个
-稳定光学模式和 30 个已完成的 Raman 响应阶段；更新后的
-ABACUS/PBE-D3(BJ) MoS2 行则将全部 6 个光学模式与生产级 BEC 导出的
-IR 强度及 12 个已完成的中心差分 Raman 响应阶段结合起来。
+图中比较四方 HfO2、单层 MoS2、孤立 Sb2S3 链与 CH4 的 ABACUS、VASP
+和文献结果。Sb2S3 的 VASP 红外谱使用有限位移 BEC。
 
 <p align="center">
-  <img src="paper_figures/dielectric_response_examples.png" alt="四方 HfO2 与单层 MoS2 的静态和频率相关介电响应" width="820">
+  <img src="paper_figures/dielectric_response_examples.png" alt="四方 HfO2 与单层 hBN 的频率相关介电响应" width="820">
 </p>
 
-HfO2 面板给出包含电子背景的三维总响应，PBEsol/TZDP 9-au 闭环得到
-`epsilon(0) = diag(75.761034, 75.761034, 18.045191)`；MoS2 面板给出不依赖
-真空层的晶格片层极化率，而不是依赖超胞高度的“二维介电常数”。
+四方 HfO2 的静态相对介电张量对角分量为 75.761、75.761 和 18.045。
+单层 hBN 的总片层极化率除以真空介电常数后，面内和面外静态分量分别为
+18.026 Å 和 4.545 Å。两个案例都包含电子和声子贡献，复现命令见
+[介电响应指南](dielectric_response.zh-CN.md)。
 
 ## PYATB 新旧版本兼容
 
@@ -888,7 +886,9 @@ zstar pot --cube OUT.ABACUS/ElecStaticPot.cube \
 | `zstar dielectric static/freq/optics` | 静态、振动及电子介电响应。 |
 | `zstar backend list` | 列出能力，并可检查程序或插件。 |
 | `zstar config init/show/set/check` | 配置计算软件路径、运行时默认值和 ABACUS 全局资源目录。 |
+| `zstar piezo pre/job/run/stat/post` | 计算体材料的压电和弹性张量。 |
 | `zstar response` | 校验并统一计算器无关响应数据。 |
+| `zstar response pyatb-hamiltonian` | [将预测哈密顿量转换为 PYATB 输入](predicted_hamiltonians.md)。 |
 | `zstar density` | 生成电荷密度导出适配器和来源 sidecar。 |
 | `zstar stru convert/wyckoff` | 转换结构或检查 Wyckoff 位置。 |
 | `zstar data db/qnep` | 管理可追溯 BEC/High-K 数据库或导出 qNEP 数据。 |

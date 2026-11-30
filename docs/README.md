@@ -105,6 +105,7 @@ from both routes. Exact counts and timing provenance are available in the
 | Static and frequency-dependent dielectric response | [Dielectric response](dielectric_response.md) | `zstar dielectric static/freq/optics` |
 | Proper bulk piezoelectric and elastic response | [Piezoelectric response](piezoelectric_response.md) | `zstar piezo pre/run/stat/post` |
 | Supercell phonons and mode labels | [Command reference](cli_reference.md#representative-lifecycles) | `zstar phonon pre/run/post/irrep` |
+| Predicted Hamiltonians as PYATB inputs | [Model interface guide](predicted_hamiltonians.md) | `zstar response pyatb-hamiltonian` |
 | Potential maps, profiles and vacuum steps | [Electrostatic potential](potential_examples.md) | `zstar pot` |
 | Configure executables, MPI/OMP and PP/orbitals | [Configuration and assets](cli_reference.md#calculator-configuration) | `zstar config` |
 | Shell, Slurm and Torque/PBS execution | [Job headers](job_headers.md) | `zstar bec/phonon/spectra job` |

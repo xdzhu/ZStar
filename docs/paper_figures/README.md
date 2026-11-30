@@ -73,9 +73,17 @@ it is a direct comparison or contextual evidence.
 
 ### IR/Raman spectroscopy across dimensionalities
 
-![IR/Raman spectroscopy across dimensionalities](Figure_10_Spectroscopy_four_dimensions.png)
+![IR/Raman spectroscopy across dimensionalities](manuscript_spectroscopy.png)
 
-The current manuscript Figure 10 follows the order tetragonal HfO2 (`3D,
+This preview shows Figure 10 from [arXiv:2609.16802v3](https://arxiv.org/abs/2609.16802v3),
+including its LaTeX citation labels. The panels compare ABACUS
+and VASP spectra with Ohnishi et al. for HfO2, Ulian and Valdre for MoS2,
+the Ulian CRYSTAL curves for Sb2S3, and Yadavalli et al. for CH4.
+The Sb2S3 VASP IR spectrum uses finite-displacement BECs. Reference markers
+show frequencies, while the reference curves for Sb2S3 also show intensity.
+
+The [earlier plotting benchmark](Figure_10_Spectroscopy_four_dimensions.png)
+follows the order tetragonal HfO2 (`3D,
 bulk`), monolayer MoS2 (`2D, slab`), isolated Sb2S3 (`1D, nanowire`), and
 CH4 (`0D, molecule`). Each row pairs an author-supplied VESTA structure view
 with IR and Raman spectra. HfO2 compares ZStar (ABACUS) with ZStar (VASP,
@@ -95,32 +103,27 @@ The [finite-field audit](../../examples/IR_Raman_Spectra/Nanowire_Sb2S3/results/
 records the tensor provenance and the limits of this cross-method comparison.
 No peak positions are shifted.
 
-Rebuild the PDF, PNG, and SVG from the retained compact data with
+Rebuild the earlier benchmark PDF, PNG, and SVG from the retained compact data with
 `python docs/paper_figures/plot_figure10_directional.py --repo . --out docs/paper_figures`.
 The script reads reference indices from `reference_numbers.json`, which must
-match the compiled manuscript before a submission figure is released.
+match the bibliography for the snapshot being reproduced.
 
 ### Static and frequency-dependent dielectric response
 
 ![Bulk and two-dimensional dielectric response](dielectric_response_examples.png)
 
-The four-panel `dielectric_response_examples` figure uses the same retained
-BEC tensors and Gamma-point modes as the spectroscopy figure. The tetragonal
-HfO2 row includes the direct-static electronic background
-`diag(5.161604, 5.161604, 4.780272)` and gives the total zero-frequency
-permittivity `diag(75.761034, 75.761034, 18.045191)`. The monolayer MoS2 row
-is deliberately lattice-only because no electronic sheet tensor is included
-in the compact archive; its vacuum-independent static sheet response is
-`diag(0.710457, 0.710457, 5.68e-6) Angstrom`.
-
-Both data sets use 8 cm-1 Lorentzian damping. Run
+The four panels show the real and imaginary parts of the total bulk
+permittivity of tetragonal HfO2 and the total sheet polarizability of
+monolayer hBN. Both include electronic and phonon contributions.
+The static HfO2 tensor has diagonal components 75.761, 75.761, and 18.045.
+For hBN, `alpha_2D / epsilon_0` is 18.026 Angstrom in plane and 4.545
+Angstrom out of plane. See the [dielectric guide](../dielectric_response.md)
+for commands and input files. Both cases use Lorentzian damping of 8 cm-1.
+Regenerate the figure and its data exports with:
 
 ```bash
 python docs/paper_figures/plot_dielectric_response.py
 ```
-
-to regenerate PDF, SVG, PNG, TIFF, the consolidated CSV, figure metadata, and
-the corresponding hash records in `figure_manifest.json`.
 
 ### Molecular IR/Raman validation overview
 

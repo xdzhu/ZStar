@@ -157,11 +157,11 @@ H2O/CH4 另附 HSE cube 偶极 APT 摘要，见[分子教程](docs/molecular_spe
 
 ## IR、Raman 与介电响应
 
-![体材料、二维片层、一维纳米线与分子的 IR 和 Raman 谱](docs/paper_figures/Figure_10_Spectroscopy_four_dimensions.png)
+![体材料、二维片层、一维纳米线与分子的 IR 和 Raman 谱](docs/paper_figures/manuscript_spectroscopy.png)
 
 四行展示四方 HfO2（PBEsol）、MoS2（PBE-D3(BJ)）、Sb2S3 和 CH4。
-[谱学案例](examples/IR_Raman_Spectra)保留模式归属与参考数据；Sb2S3 案例还
-给出横向自洽局域场修正前后的偏振 Raman 对照。
+每行对比 ABACUS、VASP 与文献结果。Sb2S3 链的 VASP 红外谱使用有限位移 BEC。
+输入与保留结果见[谱学案例](examples/IR_Raman_Spectra)。
 
 从快速上手已完成的 BEC/Gamma 结果继续计算静态及频率相关介电响应：
 
@@ -172,7 +172,8 @@ zstar dielectric freq --qpoints qpoints.yaml --born BEC.dat --dielectric BORN --
 
 ![Bulk 与二维材料介电响应案例](docs/paper_figures/dielectric_response_examples.png)
 
-HfO2 展示电子加声子响应，MoS2 展示声子片层极化率。程序输出静态张量、
+四方 HfO2 展示体介电响应，单层 hBN 展示二维片层极化率。两者均包含电子和声子贡献。
+程序输出静态张量、
 实部/虚部数据及 PNG/PDF/SVG 图片；阻尼、截断、归一化与光学常数见
 [介电教程](docs/dielectric_response.zh-CN.md)。
 
@@ -218,6 +219,12 @@ zstar piezo post --root piezo
 
 `zstar.piezoelectric` Python API 仍然可用。[AlN 与 ZnO 案例](examples/Piezoelectric_Response)
 保留完整张量、VASP 对照和可自检脚本。
+
+## 机器学习预测的哈密顿量
+
+使用 `zstar response pyatb-hamiltonian` 将 DeepH、HamGNN、NextHAM 或 Hot-Ham
+的预测结果准备成 PYATB 输入。各模型所需的矩阵、支持的格式和示例见
+[预测哈密顿量指南](docs/predicted_hamiltonians.md)。
 
 ## 自有结构与集群作业
 
@@ -303,7 +310,7 @@ alpha-In2Se3 的真空势差约 **1.221 eV**，MoS2 则近乎对称；见
 使用 ZStar 时，请引用软件论文：
 
 ```bibtex
-@misc{Zhu2026ZSar,
+@misc{Zhu2026ZStar,
   title        = {ZStar: A unified toolkit for polarization, Born effective charges, dielectric and piezoelectric responses, and infrared and Raman spectra},
   author       = {Zhu, Xudong and Li, Junhong and Jin, Gan and Guan, Zheng and Zhang, Meng and He, Lixin},
   year         = {2026},

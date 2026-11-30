@@ -1,6 +1,6 @@
 # Unified BEC and Gamma-phonon workflow
 
-Available in the released ZStar 0.3.1: `pip install zstar==0.3.1`.
+Install or update ZStar with `pip install -U zstar`.
 This is a current user guide; dated research reports retain their original scope.
 See [direct validation](DIRECT_VALIDATION.md) for measured comparisons and
 their numerical-convergence qualifications.

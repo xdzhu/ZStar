@@ -174,13 +174,12 @@ see the [molecular guide](docs/molecular_spectroscopy.md).
 
 ## IR, Raman, and Dielectric Response
 
-![IR and Raman spectra for bulk crystals, slabs, nanowires, and molecules](docs/paper_figures/Figure_10_Spectroscopy_four_dimensions.png)
+![IR and Raman spectra for bulk crystals, slabs, nanowires, and molecules](docs/paper_figures/manuscript_spectroscopy.png)
 
 Rows show tetragonal HfO2 (PBEsol), MoS2 (PBE-D3(BJ)), Sb2S3, and CH4.
-[Spectroscopy examples](examples/IR_Raman_Spectra) retain mode assignments and
-reference data. The Sb2S3 Raman row compares axial and crossed polarizations
-using the [transverse finite-field response](examples/IR_Raman_Spectra/Nanowire_Sb2S3/results/local_field_screened/README.md);
-its axial component remains from the zero-field route.
+Each row compares ABACUS, VASP, and a literature reference. The VASP IR
+spectrum for the Sb2S3 chain uses finite-displacement BECs. See the
+[spectroscopy examples](examples/IR_Raman_Spectra) for inputs and retained results.
 
 Continue from the Quick Start's completed BEC/Gamma outputs to calculate static
 and frequency-dependent dielectric response:
@@ -192,7 +191,8 @@ zstar dielectric freq --qpoints qpoints.yaml --born BEC.dat --dielectric BORN --
 
 ![Bulk and slab dielectric-response examples](docs/paper_figures/dielectric_response_examples.png)
 
-HfO2 shows electronic plus phonon response; MoS2 shows phonon sheet polarizability.
+The panels show the total bulk permittivity of tetragonal HfO2 and the total
+sheet polarizability of monolayer hBN. Both include electronic and phonon contributions.
 Outputs include static tensors, real/imaginary data, and PNG/PDF/SVG plots.
 The [dielectric guide](docs/dielectric_response.md) explains damping,
 mode cutoffs, normalization, and optical constants.
@@ -244,6 +244,13 @@ zstar piezo post --root piezo
 The Python API remains available through `zstar.piezoelectric`.
 [AlN and ZnO cases](examples/Piezoelectric_Response) retain complete tensors,
 VASP comparisons, and self-checking scripts.
+
+## Machine-learned Hamiltonians
+
+Use `zstar response pyatb-hamiltonian` to prepare PYATB inputs from DeepH,
+HamGNN, NextHAM, or Hot-Ham predictions. The
+[predicted-Hamiltonian guide](docs/predicted_hamiltonians.md) lists the
+required matrices, supported formats, and examples for each model.
 
 ## Running Your Own Structures and Cluster Jobs
 
@@ -336,7 +343,7 @@ documents the charge-aware dataset schema and its compatibility boundaries.
 If you use ZStar, please cite the software article:
 
 ```bibtex
-@misc{Zhu2026ZSar,
+@misc{Zhu2026ZStar,
   title        = {ZStar: A unified toolkit for polarization, Born effective charges, dielectric and piezoelectric responses, and infrared and Raman spectra},
   author       = {Zhu, Xudong and Li, Junhong and Jin, Gan and Guan, Zheng and Zhang, Meng and He, Lixin},
   year         = {2026},

@@ -1,6 +1,16 @@
 # ZStar 数值验证记录
 
-## 当前版本：0.3.3
+## 当前版本：0.4.0
+
+v0.4.0 发布流程运行了软件包测试，并在独立环境中验证了 wheel。
+GitHub 和 PyPI 上的 wheel 和源码包的 SHA-256 各自一致。
+从 PyPI 下载的 wheel 也已独立安装，确认了版本号和 Hot-Ham 命令入口。
+
+[GitHub Release](https://github.com/xdzhu/ZStar/releases/tag/v0.4.0) |
+[PyPI](https://pypi.org/project/zstar/0.4.0/) |
+[发布验证记录](https://github.com/xdzhu/ZStar/actions/runs/45384183495)
+
+## 历史版本：0.3.3
 
 0.3.3 发布候选版通过 393 项软件包测试、30 个安装后 CLI 检查，以及全部 40 个
 公开案例的 dry-run。独立安装的 wheel 中运行时版本与发行元数据一致，可发现随包
@@ -321,7 +331,7 @@ benchmark。现在 ABACUS/Phonopy 与 VASP 路径使用质量加权的刚体平�
 当前高质量验证图、绘图脚本、紧凑源数据和哈希已归档于
 [docs/paper_figures](paper_figures/README.md)：
 
-- [跨四种维度的 IR/Raman 对比图](paper_figures/spectroscopy_across_dimensions.png)
+- [跨四种维度的 IR/Raman 对比图](paper_figures/manuscript_spectroscopy.png)
 - [Bulk 与二维介电响应图](paper_figures/dielectric_response_examples.png)
 - [二维静电势分析图](paper_figures/potential_examples_2d.png)
 

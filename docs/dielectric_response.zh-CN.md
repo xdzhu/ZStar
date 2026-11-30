@@ -80,29 +80,23 @@ epsilon(0) = diag(75.761034, 75.761034, 18.045191).
 由于输入中包含电子张量，静态张量与频率曲线都明确标记为**总相对介电
 响应**。
 
-## 二维算例：单层 MoS2
+## 二维算例：单层 hBN
 
-归档的 2H-MoS2 算例采用 ABACUS/PBE-D3(BJ)、33x33x1 电子 k 点、
-3x3x1 声子超胞和 `1e-8` SCF 阈值：
+从仓库根目录运行以下命令，使用[单层 hBN 案例](../examples/2D_Slab/hBN/README.zh-CN.md)
+归档的 PBE 数据。
 
 ```bash
 zstar dielectric freq \
-  --qpoints docs/paper_figures/source_data/mos2/qpoints.yaml \
-  --born docs/paper_figures/source_data/mos2/Z-BORN-symm.out \
-  --dim 2 --broadening 8 --max-frequency 500 --points 2501 \
-  --outdir mos2_dielectric_response
+  --qpoints examples/2D_Slab/hBN/results/qpoints.yaml \
+  --born examples/2D_Slab/hBN/results/Z-BORN-symm.out \
+  --dielectric examples/2D_Slab/hBN/results/BORN \
+  --dim 2 --broadening 8 --max-frequency 1600 \
+  --outdir hbn_dielectric_response
 ```
 
-归档 BEC 文件不含电子介电张量，因此结果被严格标记为**晶格片层极化率**：
-
-```text
-alpha_2D,ph(0) / epsilon_0
-    = diag(0.710457, 0.710457, 0.000006) Angstrom.
-```
-
-该物理量不依赖任意选择的真空层高度。只有当电子片层响应使用相同结构、
-泛函、赝势、基组及归一化重新计算后，才能与晶格项相加。仅在有明确等效
-厚度定义时使用 `--thickness`。
+`BORN` 中的电子介电张量计入总片层响应。静态片层极化率除以真空介电常数后，
+面内分量为 18.026 Å，面外分量为 4.545 Å。片层响应与真空高度无关。
+仅在有明确等效厚度定义时使用 `--thickness`。
 
 ## 输出文件
 

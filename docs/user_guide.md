@@ -916,26 +916,23 @@ The compact source data, plotting script, vector files, and integrity manifest
 are archived in [docs/paper_figures](paper_figures/README.md).
 
 <p align="center">
-  <img src="paper_figures/spectroscopy_across_dimensions.png" alt="IR and Raman spectra for bulk, slab, nanowire, and molecule" width="820">
+  <img src="paper_figures/manuscript_spectroscopy.png" alt="IR and Raman spectra for bulk, slab, nanowire, and molecule" width="820">
 </p>
 
-The four-row comparison covers tetragonal HfO2
-(`3D, bulk`), monolayer MoS2 (`2D, slab`), Sb2S3 (`1D, nanowire`),
-and CH4 (`0D, molecule`). The
-PBEsol HfO2 row contains all 15 stable optical modes and 30 completed Raman
-response stages. The refreshed ABACUS/PBE-D3(BJ) MoS2 row combines all six
-optical modes with production BEC-derived IR intensities and 12 completed
-central-difference Raman response stages.
+The figure compares ABACUS, VASP, and literature data for tetragonal HfO2,
+monolayer MoS2, an isolated Sb2S3 chain, and CH4. The VASP IR spectrum for
+Sb2S3 uses finite-displacement BECs.
 
 <p align="center">
-  <img src="paper_figures/dielectric_response_examples.png" alt="Static and frequency-dependent dielectric response for tetragonal HfO2 and monolayer MoS2" width="820">
+  <img src="paper_figures/dielectric_response_examples.png" alt="Frequency-dependent dielectric response for tetragonal HfO2 and monolayer hBN" width="820">
 </p>
 
-The HfO2 panels show the total bulk response including the electronic
-background: the PBEsol/TZDP 9-au closure gives
-`epsilon(0) = diag(75.761034, 75.761034, 18.045191)`. The MoS2 panels show the
-intrinsic lattice sheet polarizability; they are not a vacuum-dependent
-supercell dielectric constant.
+The tetragonal HfO2 panels show the total bulk permittivity, with static
+diagonal components 75.761, 75.761, and 18.045. The monolayer hBN panels
+show the total sheet polarizability, with static components of 18.026 Angstrom
+in plane and 4.545 Angstrom out of plane, reported as `alpha_2D / epsilon_0`.
+Both examples include electronic and phonon contributions. See the
+[dielectric guide](dielectric_response.md) for reproduction commands.
 
 ## PYATB Compatibility
 
@@ -981,7 +978,9 @@ Commands, interpretation limits, and the SnS/SnSe/SnTe directional examples are 
 | `zstar dielectric static/freq/optics` | Static, vibrational, and electronic dielectric response. |
 | `zstar backend list` | List capabilities and optionally check executables/plugins. |
 | `zstar config init/show/set/check` | Configure calculator executable paths. |
-| `zstar response` | Validate and normalize calculator-neutral response data. |
+| `zstar piezo pre/job/run/stat/post` | Calculate bulk piezoelectric and elastic tensors. |
+| `zstar response` | Validate and normalize response data. |
+| `zstar response pyatb-hamiltonian` | [Prepare PYATB inputs from predicted Hamiltonians](predicted_hamiltonians.md). |
 | `zstar density` | Prepare density-export adapters and provenance sidecars. |
 | `zstar stru convert/wyckoff` | Convert structures or inspect Wyckoff positions. |
 | `zstar data db/qnep` | Manage a traceable BEC/High-K database or export qNEP data. |

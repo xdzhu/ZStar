@@ -88,31 +88,25 @@ Because the electronic tensor is present, both the static tensor and the
 frequency-dependent curve are explicitly labeled as **total relative
 dielectric response**.
 
-## Two-dimensional example: monolayer MoS2
+## Two-dimensional example: monolayer hBN
 
-The retained 2H-MoS2 example uses ABACUS/PBE-D3(BJ), a 33x33x1 electronic
-mesh, a 3x3x1 phonon supercell, and a 1e-8 SCF threshold. Run:
+Run this command from the repository root with the retained PBE data in
+the [monolayer hBN example](../examples/2D_Slab/hBN/README.md).
 
 ```bash
 zstar dielectric freq \
-  --qpoints docs/paper_figures/source_data/mos2/qpoints.yaml \
-  --born docs/paper_figures/source_data/mos2/Z-BORN-symm.out \
-  --dim 2 --broadening 8 --max-frequency 500 --points 2501 \
-  --outdir mos2_dielectric_response
+  --qpoints examples/2D_Slab/hBN/results/qpoints.yaml \
+  --born examples/2D_Slab/hBN/results/Z-BORN-symm.out \
+  --dielectric examples/2D_Slab/hBN/results/BORN \
+  --dim 2 --broadening 8 --max-frequency 1600 \
+  --outdir hbn_dielectric_response
 ```
 
-The archived BEC file does not contain an electronic dielectric tensor, so
-the result is deliberately labeled as the **lattice sheet polarizability**:
-
-```text
-alpha_2D,ph(0) / epsilon_0
-    = diag(0.710457, 0.710457, 0.000006) Angstrom.
-```
-
-This quantity is independent of the arbitrary vacuum height. Add an electronic
-sheet response only when it has been calculated with the same structure,
-functional, pseudopotentials, basis, and normalization. Use `--thickness`
-only when a documented effective-thickness convention is required.
+The electronic tensor in `BORN` is included in the total sheet response.
+At zero frequency, `alpha_2D / epsilon_0` is 18.026 Angstrom in plane and
+4.545 Angstrom out of plane. The sheet response is independent of vacuum
+height. Use `--thickness` only when a documented effective-thickness
+convention is required.
 
 ## Output contract
 

@@ -55,7 +55,7 @@ class DocumentationLayoutTests(unittest.TestCase):
                 ):
                     self.assertIn(snippet, text)
                 for image in (
-                    "unified_workflow.png", "Figure_10_Spectroscopy_four_dimensions.png",
+                    "unified_workflow.png", "manuscript_spectroscopy.png",
                     "dielectric_response_examples.png", "unified_efficiency_benchmarks.png",
                     "potential_examples_2d.png",
                 ):

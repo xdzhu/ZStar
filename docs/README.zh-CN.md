@@ -94,6 +94,7 @@ Si/C 的 BEC 约为符号相反的 2.70 e，三重简并光学模式约为 773 c
 | 静态及频率相关介电响应 | [介电响应](dielectric_response.zh-CN.md) | `zstar dielectric static/freq/optics` |
 | 三维 proper 压电与弹性响应 | [压电响应](piezoelectric_response.zh-CN.md) | `zstar piezo pre/run/stat/post` |
 | 超胞声子、频率及模式分类 | [命令参考](cli_reference.zh-CN.md) | `zstar phonon pre/run/post/irrep` |
+| 从预测哈密顿量准备 PYATB 输入 | [模型接口指南](predicted_hamiltonians.md) | `zstar response pyatb-hamiltonian` |
 | 平面静电势、线剖面与真空电势差 | [静电势](potential_examples.zh-CN.md) | `zstar pot` |
 | 可执行文件、MPI/OMP、赝势与轨道 | [配置及资源解析](cli_reference.zh-CN.md) | `zstar config` |
 | Shell、Slurm、Torque/PBS 脚本 | [作业 header](job_headers.zh-CN.md) | `zstar bec/phonon/spectra job` |
