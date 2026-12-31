@@ -41,6 +41,8 @@ Set-Location $RepoRoot
 还应同步当前 README、教程和发布元数据中的安装版本、GitHub 标签与图片 URL。
 历史验证报告、原始计算的版本号及哈希保留，不做全局替换。
 
+项目要求 Python 3.10 或更高版本，最低版本由 `pyproject.toml` 中的 `requires-python` 声明。
+
 ## 1. 检查工作区
 
 ```powershell
@@ -57,7 +59,7 @@ git diff --check
 - `build/`
 - 临时输出和账号凭据
 
-## 2. 运行本地测试
+## 2. 在独立环境运行测试
 
 ```powershell
 python -m compileall -q zstar tests
@@ -83,8 +85,18 @@ python -m zstar skill preflight --root . --lane bec --dim bulk
 `tools/release_acceptance.py tests --repo 仓库路径 --output 验收输出目录`。
 脚本先加载已安装的 ZStar，再开放测试辅助工具目录，并记录所有 ZStar 模块路径。
 Linux 上运行 `tools/release_example_audit.py --repo 仓库路径 --output dry-runs.json`，
-逐例检查 `bash run.sh --dry-run`。再运行四个 Unified 谱学案例的 `--post-only`，
-以及一个短案例的实际计算和重复执行，确认续算不会重新运行已完成的求解器阶段。
+逐例检查 `bash run.sh --dry-run`。激活独立安装环境后，在集群上用以下命令检查归档。
+该模式不启动电子结构计算。
+
+```bash
+bash tools/release_acceptance_cluster.sh "$PWD" --archives-only
+```
+
+Bulk_HfO2、2D_MoS2、Nanowire_Sb2S3 三个案例的 `--post-only` 应能重建光谱。
+[旧 CH₄ 归档](../examples/IR_Raman_Spectra/Molecule_CH4/README.zh-CN.md)
+缺少经过验证的分子原子极性张量（APT）来源记录。预期它明确拒绝重建历史 IR。
+若该案例意外成功或因其他原因失败，均需核查。实际求解器和续算另用短案例验证，
+核对已完成的阶段有没有重复执行。
 
 分别记录所用 Phonopy 版本、测试命令及数量；不要把不同范围的历史测试总数混用。
 
