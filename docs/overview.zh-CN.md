@@ -36,7 +36,7 @@ cd ZStar
 pip install .
 ```
 
-要求 Python 3.9 或更高版本；核心对称性处理使用 spglib，不强制依赖 pymatgen。
+要求 Python 3.10 或更高版本；核心对称性处理使用 spglib，不强制依赖 pymatgen。
 案例放在 GitHub，不包含在 PyPI wheel 中。
 
 ### 2. 配置计算软件

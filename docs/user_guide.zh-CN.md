@@ -252,7 +252,7 @@ zstar bec post
 
 ## 安装
 
-ZStar 要求 Python 3.9 或更高版本。
+ZStar 要求 Python 3.10 或更高版本。
 
 使用 Hot-Ham 哈密顿量接口时，请安装 `zstar[hotham]`，并参照
 [输入准备指南](predicted_hamiltonians.md#hot-ham)。

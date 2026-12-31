@@ -7,7 +7,7 @@ name = "zstar"
 version = "0.4.1"
 description = "A unified toolkit for polarization, Born effective charges, dielectric and piezoelectric responses, and infrared and Raman spectra"
 readme = "docs/releases/pypi.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = "GPL-3.0-only"
 keywords = [
   "born-effective-charge",

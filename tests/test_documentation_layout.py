@@ -22,6 +22,25 @@ class LocalImageParser(HTMLParser):
 
 
 class DocumentationLayoutTests(unittest.TestCase):
+    def test_release_metadata_matches_installation_guides(self):
+        try:
+            import tomllib
+        except ModuleNotFoundError:
+            import tomli as tomllib
+        import yaml
+
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        citation = yaml.safe_load((ROOT / "CITATION.cff").read_text(encoding="utf-8"))
+        self.assertEqual(citation["version"], project["version"])
+        heading = f'## {project["version"]} - {citation["date-released"]}'
+        notes = (ROOT / "docs/releases/CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertEqual(notes.splitlines()[0], heading)
+        minimum = project["requires-python"].removeprefix(">=")
+        for page in ("README.md", "docs/overview.zh-CN.md", "docs/user_guide.md",
+                     "docs/user_guide.zh-CN.md", project["readme"]):
+            with self.subTest(page=page):
+                self.assertIn(f"Python {minimum}", (ROOT / page).read_text(encoding="utf-8"))
+
     def test_bilingual_navigation_and_release_files(self):
         english = (ROOT / "README.md").read_text(encoding="utf-8")
         chinese = (ROOT / "docs/overview.zh-CN.md").read_text(encoding="utf-8")

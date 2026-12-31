@@ -38,7 +38,7 @@ cd ZStar
 pip install .
 ```
 
-Requires Python 3.9 or newer; the core symmetry routines use spglib without
+Requires Python 3.10 or newer; the core symmetry routines use spglib without
 requiring pymatgen. The examples are on GitHub, not in the PyPI wheel.
 
 ### 2. Configure the calculators

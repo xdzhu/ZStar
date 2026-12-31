@@ -284,7 +284,7 @@ retained only for auditing an existing reference/displaced cube pair.
 
 ## Installation
 
-ZStar requires Python 3.9 or newer.
+ZStar requires Python 3.10 or newer.
 
 For Hot-Ham Hamiltonians, install `zstar[hotham]` and follow the
 [input preparation guide](predicted_hamiltonians.md#hot-ham).

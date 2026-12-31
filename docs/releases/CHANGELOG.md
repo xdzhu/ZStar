@@ -1,5 +1,7 @@
 ## 0.4.1 - 2026-12-31
 
+- Require Python 3.10 or newer. The package uses file I/O and type annotations
+  introduced in Python 3.10.
 - Use a common 0.001 Å default for space-group detection, site mapping,
   and displacement generation. Convert to calculator units at the interface.
 - Construct orthogonal Cartesian symmetry operations in a group-invariant

@@ -34,6 +34,10 @@ const versionMatch = pyproject.match(/^version\s*=\s*"([^"]+)"/m);
 if (!versionMatch) {
   throw new Error("Could not read the project version from pyproject.toml.");
 }
+const pythonMatch = pyproject.match(/^requires-python\s*=\s*">=(\d+\.\d+)"/m);
+if (!pythonMatch) {
+  throw new Error("Could not read the minimum Python version from pyproject.toml.");
+}
 const tempDir = path.join(repoRoot, "tmp", "pdfs", "readme-render");
 fs.mkdirSync(tempDir, { recursive: true });
 
@@ -116,7 +120,7 @@ for (const [sourceName, outputName, title] of documents) {
     )
     .replace(
       /<img alt="Python"[^>]*>/g,
-      '<span class="pdf-badge badge-python">Python 3.9+</span>',
+      `<span class="pdf-badge badge-python">Python ${pythonMatch[1]}+</span>`,
     )
     .replace(
       /<img alt="(?:License|许可证)"[^>]*>/g,

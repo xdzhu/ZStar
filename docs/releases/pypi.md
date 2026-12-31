@@ -10,6 +10,18 @@ ZStar is a unified toolkit for polarization, Born effective charges, dielectric
 and piezoelectric responses, and infrared and Raman spectra. Its principal
 workflow uses ABACUS, PYATB, and Phonopy.
 
+## What's new in 0.4.1
+
+ZStar now shows the expected number of displacements and reference structures
+before submission. Phonopy and spglib use a common default distance tolerance
+of **0.001 Å**. For slightly rounded cells, ZStar orthogonalizes the Cartesian
+rotations while preserving the input lattice and atomic coordinates.
+
+The nonmagnetic LCAO workflow reads text CSR matrices from **ABACUS 3.10.0
+LTS, 3.10.1 LTS and develop 3.11.0-beta16**. It checks the matrix contents
+before reusing converted files. See the [validation results and tested builds](https://github.com/xdzhu/ZStar/blob/v0.4.1/docs/development/symmetry_abacus_validation.md)
+for the SiC comparison and the limits of this coverage.
+
 ## Quick Start
 
 Install ZStar and download the public examples:
@@ -122,7 +134,7 @@ pip install -U zstar
 zstar --version
 ```
 
-Python 3.9 or newer is required. Phonopy is installed as a Python dependency;
+Python 3.10 or newer is required. Phonopy is installed as a Python dependency;
 ABACUS and PYATB must be available for workflows that use them. The core
 installation uses `spglib` for symmetry and does not require `pymatgen`.
 
