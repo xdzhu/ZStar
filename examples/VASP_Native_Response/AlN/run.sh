@@ -2,6 +2,23 @@
 set -euo pipefail
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd "$HERE"
+if (( $# )); then
+  if [[ $# == 1 && $1 == --dry-run ]]; then
+    for file in run/INCAR run/POSCAR run/KPOINTS; do
+      [[ -s "$file" ]] || { echo "Missing $file" >&2; exit 2; }
+    done
+    echo "DRY RUN: AlN uses relaxation, native DFPT, finite strain, IR and Raman."
+    echo "The mode displacements are determined after relaxation and phonon analysis."
+    echo "No files will be written and no solver will be started."
+    exit 0
+  fi
+  if [[ $# == 1 && ( $1 == -h || $1 == --help ) ]]; then
+    echo "Usage: bash run.sh [--dry-run]"
+    exit 0
+  fi
+  echo "Usage: bash run.sh [--dry-run]" >&2
+  exit 2
+fi
 : "${VASP_PSEUDO_ROOT:?Load your VASP environment and set VASP_PSEUDO_ROOT}"
 command -v zstar >/dev/null
 command -v vasp_std >/dev/null

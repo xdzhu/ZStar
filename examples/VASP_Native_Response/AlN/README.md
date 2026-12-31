@@ -8,6 +8,10 @@ The starting geometry is a seed, not a claimed equilibrium structure.
 
 ## Run
 
+Run `bash run.sh --dry-run` to check the bundled input files and preview the
+stages. The preview requires no VASP installation or POTCAR files and writes
+no work files.
+
 Install ZStar with its VASP spectroscopy dependencies and load VASP.
 Set `VASP_PSEUDO_ROOT` to your licensed pseudopotential library. The script
 assembles PBE/Al and PBE/N POTCAR files in POSCAR species order.

@@ -9,6 +9,10 @@ are recorded in `results/`.
 only after the calculation has completed. Large outputs remain in `.work/`.
 VASP and its licensed POTCAR files are not included in the repository.
 
+Run `bash run.sh --dry-run` to check the bundled input files and preview the
+stages. The preview requires no VASP installation or POTCAR files and writes
+no work files.
+
 Install `zstar[vasp]`, load VASP, and set `VASP_PSEUDO_ROOT`. POTCAR is assembled
 in POSCAR order from `$VASP_PSEUDO_ROOT/PBE/Si/POTCAR` and `PBE/C/POTCAR`.
 On hf, submit `sbatch run_hf.slurm`: 64 MPI ranks, 1 OpenMP thread, no fixed

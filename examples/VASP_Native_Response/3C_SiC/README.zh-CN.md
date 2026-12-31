@@ -8,6 +8,9 @@ DFPT、原生应变有限差分，以及基于介电响应导数的 Raman 混合
 运行脚本按 POSCAR 元素顺序，从 `$VASP_PSEUDO_ROOT/PBE/Si/POTCAR` 和
 `$VASP_PSEUDO_ROOT/PBE/C/POTCAR` 组装计算需要的 POTCAR。
 
+用 `bash run.sh --dry-run` 检查随附输入并预览计算步骤。预览不需要 VASP 或 POTCAR，
+不会写入工作文件或启动求解器。
+
 安装 `zstar[vasp]` 并加载 VASP 环境。在 hf 上执行 `sbatch run_hf.slurm`，
 申请 64 MPI × 1 OMP，不指定节点、不排它。脚本保留完成阶段，支持继续运行。
 逐步命令见同目录英文 README。

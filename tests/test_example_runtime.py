@@ -47,3 +47,72 @@ def test_example_runtime_config_and_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("OMP_NUM_THREADS", "2")
     assert module.commands(tmp_path) == (
         "custom-launch abacus", "mpirun -np 4 /opt/pyatb", "2")
+
+
+def test_release_audit_keeps_the_virtualenv_executable(tmp_path, monkeypatch):
+    import json
+    import os
+    from types import SimpleNamespace
+
+    import pytest
+
+    from tools import release_example_audit as audit
+
+    base = tmp_path / "base" / "python"
+    base.parent.mkdir()
+    base.touch()
+    virtual = tmp_path / "env" / "bin" / "python"
+    virtual.parent.mkdir(parents=True)
+    try:
+        virtual.symlink_to(base)
+    except OSError:
+        pytest.skip("A symlink is needed to represent this virtual environment")
+    (tmp_path / "examples" / "case").mkdir(parents=True)
+    (tmp_path / "examples" / "manifest.json").write_text(
+        json.dumps({"cases": [{"path": "case"}]}), encoding="utf-8"
+    )
+    monkeypatch.setattr(audit.sys, "executable", str(virtual))
+    monkeypatch.setenv("ZSTAR_PYTHON", str(base))
+    calls = []
+
+    def run(args, *, env, **kwargs):
+        calls.append((args, env["PATH"].split(os.pathsep)[0], env["ZSTAR_PYTHON"]))
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(audit.subprocess, "run", run)
+    audit.audit(tmp_path, tmp_path / "report.json")
+    assert calls == [(["bash", "run.sh", "--dry-run"], str(virtual.parent), str(virtual))]
+
+
+def test_native_vasp_previews_exit_before_solver_or_file_writes(tmp_path):
+    import os
+    import shutil
+    import subprocess
+
+    import pytest
+
+    if os.name == "nt" or not shutil.which("bash"):
+        pytest.skip("This check runs with a POSIX Bash installation")
+    env = os.environ.copy()
+    env.pop("VASP_PSEUDO_ROOT", None)
+    source = Path(__file__).parents[1] / "examples/VASP_Native_Response"
+    for name in ("3C_SiC", "AlN"):
+        folder = tmp_path / name
+        (folder / "run").mkdir(parents=True)
+        shutil.copyfile(source / name / "run.sh", folder / "run.sh")
+        for filename in ("INCAR", "POSCAR", "KPOINTS"):
+            (folder / "run" / filename).write_text("preview fixture\n", encoding="utf-8")
+        before = {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+        for args, expected in ((["--dry-run"], 0), (["--dryrun"], 2),
+                               (["--dry-run", "--other"], 2), (["--help"], 0)):
+            result = subprocess.run(["bash", "run.sh", *args], cwd=folder, env=env,
+                                    capture_output=True, text=True, timeout=10)
+            assert result.returncode == expected, result.stderr
+            if args == ["--dry-run"]:
+                assert "DRY RUN" in result.stdout and "no solver" in result.stdout
+        assert set(folder.iterdir()) == {folder / "run", folder / "run.sh"}
+        assert {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()} == before
+        (folder / "run" / "INCAR").unlink()
+        result = subprocess.run(["bash", "run.sh", "--dry-run"], cwd=folder, env=env,
+                                capture_output=True, text=True, timeout=10)
+        assert result.returncode == 2 and "Missing run/INCAR" in result.stderr

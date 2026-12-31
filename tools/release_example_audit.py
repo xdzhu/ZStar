@@ -10,8 +10,10 @@ import time
 
 def audit(repo, output, shell='bash'):
     env = os.environ.copy()
-    env['PATH'] = os.pathsep.join((str(Path(sys.executable).resolve().parent),
-                                  env.get('PATH', '')))
+    # Resolving a venv's python symlink selects the base interpreter's bin
+    # directory, where an older ZStar installation may shadow this wheel.
+    env['PATH'] = os.pathsep.join((str(Path(sys.executable).parent), env.get('PATH', '')))
+    env['ZSTAR_PYTHON'] = sys.executable
     records = []
     for case in json.loads((repo/'examples/manifest.json').read_text())['cases']:
         folder = repo/'examples'/case['path']

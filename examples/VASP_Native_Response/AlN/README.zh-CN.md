@@ -6,6 +6,9 @@ Al 到 N 的键指向 +c。输入结构只是优化初始结构，不作为最�
 
 ## 运行
 
+用 `bash run.sh --dry-run` 检查随附输入并预览计算步骤。预览不需要 VASP 或 POTCAR，
+不会写入工作文件或启动求解器。
+
 安装 ZStar 及 VASP 谱学依赖，加载 VASP 环境。设置 `VASP_PSEUDO_ROOT`；
 脚本按 POSCAR 元素顺序读取授权赝势库中的 `PBE/Al/POTCAR` 和 `PBE/N/POTCAR`。
 
