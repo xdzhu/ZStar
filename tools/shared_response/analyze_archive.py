@@ -14,10 +14,10 @@ import numpy as np
 from scipy.constants import elementary_charge, epsilon_0, atomic_mass
 import spglib
 
-SYMPREC = 1e-4  # Angstrom; no structure is silently idealized.
+from zstar.symmetry_policy import DEFAULT_SYMPREC as SYMPREC, cartesian_rotations
 
 
-def point_operations(geom):
+def point_operations(geom, symprec=SYMPREC):
     """Finite molecular isometries, including the two planar normal extensions."""
     x = np.asarray(geom["fractional_positions"]) @ np.asarray(geom["cell_A"])
     x -= x.mean(axis=0)
@@ -34,32 +34,31 @@ def point_operations(geom):
         u, _, vt = np.linalg.svd(x.T @ x[perm])
         for sign in ((1, -1) if rank == 2 else (1,)):
             r = (u @ np.diag([1, 1, sign]) @ vt).T
-            if np.max(np.linalg.norm(x @ r.T - x[perm], axis=1)) < SYMPREC:
+            if np.max(np.linalg.norm(x @ r.T - x[perm], axis=1)) <= symprec:
                 ops.append((r, perm.copy()))
     return ops, {"kind": "molecular point isometries", "operation_count": len(ops)}
 
 
 def operations(geom, dim, symprec=SYMPREC):
     if dim == 0:
-        return point_operations(geom)
+        return point_operations(geom, symprec)
     cell = np.asarray(geom["cell_A"])
     pos = np.asarray(geom["fractional_positions"])
     labels = geom["symbols"]
     numbers = [list(dict.fromkeys(labels)).index(s) + 1 for s in labels]
     dataset = spglib.get_symmetry_dataset((cell, pos, numbers), symprec=symprec)
     ops, residual = [], 0.0
-    for w, t in zip(dataset.rotations, dataset.translations):
-        r = cell.T @ w @ np.linalg.inv(cell.T)
-        if np.max(np.abs(r.T @ r - np.eye(3))) > 1e-6:
-            raise ValueError("Approximate lattice symmetry is not orthogonal at this tolerance")
+    matrices = cartesian_rotations(cell, dataset.rotations)
+    for w, t, r in zip(dataset.rotations, dataset.translations, matrices):
         transformed = pos @ w.T + t
         delta = transformed[:, None, :] - pos[None, :, :]
         delta -= np.rint(delta)
         distance = np.linalg.norm(delta @ cell, axis=2)
         distance[np.array(numbers)[:, None] != np.array(numbers)[None, :]] = np.inf
         perm = distance.argmin(axis=1)
-        assert len(set(perm)) == len(pos)
         residual = max(residual, float(distance[np.arange(len(pos)), perm].max()))
+        if len(set(perm)) != len(pos) or residual > symprec:
+            raise ValueError("Invalid atom mapping in archived reference")
         ops.append((r, perm))
     return ops, {"kind": "periodic", "space_group": dataset.international,
                  "number": int(dataset.number), "site_symbols": list(dataset.site_symmetry_symbols),

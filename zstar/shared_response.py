@@ -7,6 +7,7 @@ Born tensors use Z[atom, polarization, displacement], not its transpose.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 import json
 from pathlib import Path
 
@@ -14,10 +15,10 @@ import numpy as np
 from phonopy import Phonopy
 from phonopy.structure.atoms import PhonopyAtoms
 
+from .symmetry_policy import BOHR_ANGSTROM, DEFAULT_SYMPREC, MAX_METRIC_ERROR, cartesian_rotations
 from .stru_analyzer import stru_analyzer
 from .progress import progress
 
-BOHR_ANGSTROM = 0.529177210903
 DEFAULT_DISTANCE = 0.02 * BOHR_ANGSTROM
 
 
@@ -75,7 +76,9 @@ def actual_displacement(reference: PhonopyAtoms, displaced: PhonopyAtoms,
     return atom, cart[atom]
 
 
-def make_phonopy(atoms: PhonopyAtoms, *, symprec: float = 1e-5) -> Phonopy:
+def make_phonopy(atoms: PhonopyAtoms, *, symprec: float = DEFAULT_SYMPREC) -> Phonopy:
+    if not np.isfinite(symprec) or symprec <= 0:
+        raise ValueError("Space-group tolerance must be finite and positive")
     # No ABACUS native-unit interface: geometry and force constants remain in A.
     return Phonopy(atoms, supercell_matrix=np.eye(3, dtype=int),
                    primitive_matrix=np.eye(3), symprec=symprec)
@@ -89,8 +92,21 @@ def produce_force_constants(phonon: Phonopy) -> None:
     phonon.produce_force_constants(fc_calculator=calculator)
 
 
+def operation_fingerprint(phonon: Phonopy, operations) -> str:
+    """Identify the group action independently of ordering and Cartesian roundoff."""
+    rotations = phonon.symmetry.symmetry_operations["rotations"]
+    # With the reference geometry fixed, a fractional rotation and site
+    # permutation determine the translation modulo a lattice vector.
+    records = [
+        np.asarray(np.concatenate((np.ravel(w), perm)), dtype="<i8").tobytes()
+        for w, (_, perm) in zip(rotations, operations)
+    ]
+    return hashlib.sha256(b"".join(sorted(records))).hexdigest()
+
+
 def symmetry_operations(phonon: Phonopy, *, dimension: int = 3,
-                        diagnostics_path: str | Path | None = None):
+                        diagnostics_path: str | Path | None = None,
+                        expected_fingerprint: str | None = None):
     """Return Cartesian rotations and source-to-target permutations."""
     atoms = phonon.supercell
     cell, pos = atoms.cell, atoms.scaled_positions
@@ -98,9 +114,11 @@ def symmetry_operations(phonon: Phonopy, *, dimension: int = 3,
     ops = []
     tolerance = phonon.symmetry.tolerance
     symmetry = phonon.symmetry.symmetry_operations
+    dataset = getattr(phonon.symmetry, "dataset", None)
     report = dict(status="checking", symprec_A=float(tolerance), dimension=dimension,
+                  space_group=getattr(dataset, "international", None),
                   operation_count=len(symmetry["rotations"]), checked_operations=0,
-                  orthogonality_tolerance=1e-7, max_orthogonality_error=0.0,
+                  orthogonality_tolerance=MAX_METRIC_ERROR, max_orthogonality_error=0.0,
                   max_atom_mapping_error_A=0.0, orthogonalization_applied=False)
 
     def finish(status, reason=None):
@@ -112,29 +130,26 @@ def symmetry_operations(phonon: Phonopy, *, dimension: int = 3,
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
             progress("geometry", "SYMMETRY", status,
+                     f"group={report['space_group'] or 'unknown'}; "
                      f"operations={report['checked_operations']}/{report['operation_count']}; "
                      f"symmprec={tolerance:g} A; max |R^T R-I|={report['max_orthogonality_error']:.3e} "
-                     f"(limit=1e-7); max atom mapping error={report['max_atom_mapping_error_A']:.3e} A; "
-                     f"{reason or 'No stricter symmprec required by these checks'}; report={path}")
+                     f"(raw limit={MAX_METRIC_ERROR:g}, corrected={report.get('representation_error', float('nan')):.3e}); "
+                     f"max atom mapping error={report['max_atom_mapping_error_A']:.3e} A; "
+                     f"{reason or 'Reference geometry preserved'}; report={path}")
 
-    for index, (w, t) in enumerate(zip(symmetry["rotations"], symmetry["translations"])):
-        r = cell.T @ w @ np.linalg.inv(cell.T)
-        error = float(np.max(np.abs(r.T @ r - np.eye(3))))
+    rotations = np.asarray(symmetry["rotations"])
+    try:
+        matrices = cartesian_rotations(cell, rotations, diagnostics=report)
+    except ValueError as exc:
+        finish("FAIL", str(exc))
+        raise
+    for index, (w, t, r) in enumerate(zip(rotations, symmetry["translations"], matrices)):
         report["checked_operations"] = index + 1
-        report["max_orthogonality_error"] = max(report["max_orthogonality_error"], error)
-        if not np.allclose(r.T @ r, np.eye(3), atol=1e-7, rtol=0):
-            reason = (f"Approximate lattice symmetry is nonorthogonal at operation {index + 1}: "
-                      f"max |R^T R-I|={error:.3e} exceeds 1e-7 with --symmprec {tolerance:g}. "
-                      f"Refine the structure or retry pre in a new directory with a stricter "
-                      f"--symmprec (e.g. {tolerance / 10:g}); fewer symmetry operations can require "
-                      "more displacements. No automatic orthogonalization was applied.")
-            finish("FAIL", reason)
-            raise ValueError(reason)
         # Periodic and open directions have different electrostatic boundaries.
         if dimension in (1, 2):
             normal = np.cross(cell[0], cell[1])
             normal /= np.linalg.norm(normal)
-            if not np.isclose(abs(normal @ r @ normal), 1, atol=1e-8):
+            if not np.isclose(abs(normal @ r @ normal), 1, atol=1e-8, rtol=0):
                 reason = f"Detected symmetry mixes periodic and open directions at operation {index + 1}"
                 finish("FAIL", reason)
                 raise ValueError(reason)
@@ -145,13 +160,20 @@ def symmetry_operations(phonon: Phonopy, *, dimension: int = 3,
         perm = distances.argmin(axis=1)
         report["max_atom_mapping_error_A"] = max(
             report["max_atom_mapping_error_A"], float(np.max(distances[np.arange(len(pos)), perm])))
-        if len(set(perm)) != len(pos) or np.max(distances[np.arange(len(pos)), perm]) > tolerance * 1.01:
+        if len(set(perm)) != len(pos) or np.max(distances[np.arange(len(pos)), perm]) > tolerance:
             reason = (f"Ambiguous symmetry atom mapping at operation {index + 1}; "
-                      f"symmprec={tolerance:g} A. Check atom positions and species, "
-                      "or use a stricter --symmprec in a new pre workspace.")
+                      f"symmprec={tolerance:g} A. Check atom positions, species and cell units.")
             finish("FAIL", reason)
             raise ValueError(reason)
         ops.append((r, perm))
+    if expected_fingerprint is not None or diagnostics_path is not None:
+        fingerprint = operation_fingerprint(phonon, ops)
+        report["operation_fingerprint"] = fingerprint
+        if expected_fingerprint is not None and expected_fingerprint != fingerprint:
+            reason = ("Symmetry operations or atom permutations differ from the prepared ensemble. "
+                      "Check the reference, units and recorded preparation settings.")
+            finish("FAIL", reason)
+            raise ValueError(reason)
     finish("PASS")
     return ops
 

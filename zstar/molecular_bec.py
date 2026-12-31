@@ -9,6 +9,7 @@ from typing import Sequence
 
 import numpy as np
 
+from .symmetry_policy import DEFAULT_SYMPREC
 from .polarization_2d import (
     BOHR_M,
     integrate_molecular_dipole,
@@ -117,7 +118,7 @@ def collect_molecular_cube_apts(
     *,
     method: str = "central",
     displacement_angstrom: float = 0.01,
-    symprec: float = 1.0e-3,
+    symprec: float = DEFAULT_SYMPREC,
     neutrality_tolerance: float = 0.05,
     response_output: str | Path = "response.json",
 ) -> dict:
@@ -373,7 +374,7 @@ def collect_molecular_apts(
     *,
     method: str = "central",
     displacement_angstrom: float = 0.01,
-    symprec: float = 1.0e-3,
+    symprec: float = DEFAULT_SYMPREC,
     response_output: str | Path = "response.json",
 ) -> dict:
     """Collect molecular APTs, reconstruct symmetry, and enforce translation invariance."""

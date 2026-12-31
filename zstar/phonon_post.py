@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import subprocess
 from typing import Optional
 
 import numpy as np
 import yaml
 
+from .symmetry_policy import DEFAULT_SYMPREC, phonopy_length_unit, phonopy_symprec
 from .interoperability import validate_nac_model
-from .phonopy_stru import write_phonopy_compatible_stru
+from .phonopy_stru import uses_split_cli, write_phonopy_compatible_stru
 
 
 def _dim_text(value) -> str:
@@ -20,9 +22,9 @@ def _dim_text(value) -> str:
 
 
 def get_phonopy_params(
-    yaml_file: str | Path = "phonopy_disp.yaml",
+    yaml_file: str | Path = "phonopy_disp.yaml", *, calculator: str | None = None,
 ) -> tuple[str, Optional[float], Optional[str]]:
-    """Read supercell dimensions and symmetry metadata from Phonopy YAML."""
+    """Read supercell dimensions, tolerance in Angstrom and group from Phonopy YAML."""
 
     path = Path(yaml_file)
     if not path.is_file():
@@ -36,16 +38,19 @@ def get_phonopy_params(
             dim = [matrix[index][index] for index in range(3)]
     if dim is None:
         raise ValueError(f"No supercell dimension was found in {path}")
-    tolerance = configuration.get("symmetry_tolerance")
+    header = data.get("phonopy") or {}
+    native_unit = phonopy_length_unit(header.get("calculator") or configuration.get("calculator") or calculator)
+    tolerance = configuration.get("symmetry_tolerance", header.get("symmetry_tolerance"))
     space_group = (data.get("space_group") or {}).get("type")
     result = (
         _dim_text(dim),
-        float(tolerance) if tolerance is not None else None,
+        float(tolerance) * native_unit if tolerance is not None else None,
         str(space_group) if space_group is not None else None,
     )
+    display_tolerance = "unspecified" if result[1] is None else f"{result[1]:.10g} A"
     print(
         "Detected Phonopy settings: "
-        f"DIM={result[0]}, tolerance={result[1]}, space_group={result[2]}"
+        f"DIM={result[0]}, tolerance={display_tolerance}, space_group={result[2]}"
     )
     return result
 
@@ -63,9 +68,38 @@ def _run_phonopy(command: list[str], *, stage: str) -> None:
         )
 
 
+def _displacement_forces(calculator: str) -> list[Path]:
+    """Read one force output per planned displacement in numerical order."""
+    from .abacus_compat import select_stage_files
+    from .phonon_workflow import validate_displacement_indices
+
+    folders = sorted(
+        (p for p in Path(".").glob("disp-*") if p.is_dir() and re.fullmatch(r"disp-\d+", p.name)),
+        key=lambda p: int(p.name[5:]),
+    )
+    if not folders:
+        raise FileNotFoundError("No disp-*/OUT*/running*.log or disp-*/vasprun.xml files found")
+    validate_displacement_indices(Path("."), folders)
+    logs = []
+    for folder in folders:
+        if calculator == "abacus":
+            files = select_stage_files(folder, list(folder.glob("OUT*/running*.log")))
+            scf = [path for path in files if path.name == "running_scf.log"]
+            if scf:
+                files = scf
+        else:
+            files = list(folder.glob("vasprun.xml"))
+        if not files:
+            raise FileNotFoundError(f"Missing {calculator} force output in {folder}")
+        if len(files) != 1:
+            raise ValueError(f"Ambiguous {calculator} force outputs in {folder}")
+        logs.append(files[0])
+    return logs
+
+
 def run_eigen_irrep(
     f_stru: str = "STRU",
-    symm_tol: float = 1e-3,
+    symm_tol: Optional[float] = None,
     nac: bool = False,
     dim: Optional[str] = None,
     physical_dim: int = 3,
@@ -80,12 +114,17 @@ def run_eigen_irrep(
             raise ValueError('The Unified response ensemble contains Gamma forces only (DIM=1 1 1)')
         return collect_shared_abacus('.', forces_only=not nac, nac=nac, q_direction=q_direction)
 
-    dim_auto, tolerance_auto, space_group = get_phonopy_params()
+    structure = Path(f_stru)
+    if not structure.is_file():
+        raise FileNotFoundError(f"Structure file not found: {structure}")
+    structure_text = structure.read_text(encoding="utf-8", errors="ignore")
+    calculator = "abacus" if "ATOMIC_SPECIES" in structure_text or structure.name.upper().startswith("STRU") else "vasp"
+    dim_auto, tolerance_auto, space_group = get_phonopy_params(calculator=calculator)
     dimension = _dim_text(dim) if dim is not None else dim_auto
     tolerance = (
         float(symm_tol)
         if symm_tol is not None
-        else (tolerance_auto if tolerance_auto is not None else 1.0e-3)
+        else (tolerance_auto if tolerance_auto is not None else DEFAULT_SYMPREC)
     )
     nac_method = None
     direction_args: list[str] = []
@@ -111,89 +150,62 @@ def run_eigen_irrep(
             if np.linalg.norm(direction) <= 0.0:
                 raise ValueError("q_direction must not be zero")
             direction_args = ["--q-direction", *(f"{value:.12g}" for value in direction)]
-    structure = Path(f_stru)
-    if not structure.is_file():
-        raise FileNotFoundError(f"Structure file not found: {structure}")
-    structure_text = structure.read_text(encoding="utf-8", errors="ignore")
-    calculator = (
-        "vasp"
-        if structure.name.upper().startswith("POSCAR")
-        else "abacus"
-    )
-    if "ATOMIC_SPECIES" in structure_text:
-        calculator = "abacus"
-    force_logs = sorted(
-        Path(".").glob("disp-*/OUT*/running*.log")
-        if calculator == "abacus"
-        else Path(".").glob("disp-*/vasprun.xml")
-    )
-    if not force_logs:
-        raise FileNotFoundError(
-            "No disp-*/OUT*/running*.log or disp-*/vasprun.xml files were "
-            f"found for force collection ({calculator})"
-        )
+    tolerance_arg = f"--tolerance={phonopy_symprec(tolerance, calculator):.16g}"
+    force_logs = _displacement_forces(calculator)
+    split_cli = uses_split_cli()
+    if split_cli and dimension.split() != dim_auto.split():
+        raise ValueError("DIM differs from the prepared phonopy_disp.yaml")
+    setup = "phonopy-init" if split_cli else "phonopy"
     _run_phonopy(
-        ["phonopy", "-f", *(str(path) for path in force_logs)],
+        [setup, "-f", *(str(path) for path in force_logs), tolerance_arg],
         stage="force collection",
     )
 
-    normalized = None
-    normalized_irrep = None
-    qpoint_structure = structure
-    irrep_structure = structure
-    if calculator == "abacus":
-        normalized = structure.with_name(f".{structure.name}.zstar-phonopy")
-        normalized_irrep = structure.with_name(
-            f".{structure.name}.zstar-phonopy-irrep"
-        )
-        write_phonopy_compatible_stru(structure, normalized)
-        # Phonopy 2.38 rejects PRIMITIVE_AXES=auto when MAGMOM is present.
-        write_phonopy_compatible_stru(
-            structure,
-            normalized_irrep,
-            include_magnetism=False,
-        )
-        qpoint_structure = normalized
-        irrep_structure = normalized_irrep
-    try:
-        common = [
-            f"--dim={dimension}",
-            "-v",
-            "-c",
-            str(qpoint_structure),
-            f"--tolerance={tolerance:g}",
-            f"--{calculator}",
-            "--qpoints=0 0 0",
-        ]
-        qpoint_command = ["phonopy", *common, "--eigenvectors"]
-        if nac:
-            method = "GONZE" if nac_method == "bulk" else str(nac_method).upper()
-            qpoint_command.extend(["--nac", f"--nac_method={method}", *direction_args])
-        _run_phonopy(qpoint_command, stage="Gamma eigenvector calculation")
+    # Phonopy 4 reads the prepared geometry and calculator from the YAML.
+    # Preserve the traditional solver, use the new FORCE_SETS and keep NAC
+    # opt-in even when the working directory already contains a BORN file.
+    nac_args = []
+    if nac:
+        method = "GONZE" if nac_method == "bulk" else str(nac_method).upper()
+        if not split_cli:
+            nac_args.append("--nac")
+        nac_args.extend([f"--nac-method={method}", *direction_args])
+    elif split_cli:
+        nac_args.append("--nonac")
 
-        irrep_command = [
-            "phonopy",
-            f"--dim={dimension}",
-            "-c",
-            str(irrep_structure),
-            f"--tolerance={tolerance:g}",
-            f"--{calculator}",
-            "--pa=auto",
-            "--qpoints=0 0 0",
-            "--irreps=0 0 0 1e-3",
-        ]
-        if nac:
-            method = "GONZE" if nac_method == "bulk" else str(nac_method).upper()
-            irrep_command.extend(["--nac", f"--nac_method={method}", *direction_args])
+    qpoint_structure = irrep_structure = structure
+    temporary = []
+    try:
+        if split_cli:
+            common = [
+                "phonopy", "phonopy_disp.yaml", tolerance_arg,
+                "--noreadfc", "--no-fc-symmetry", "--fc-calc=traditional", *nac_args,
+            ]
+            qpoint_command = [*common, "--pa=P"]
+            irrep_command = common
+        else:
+            if calculator == "abacus":
+                qpoint_structure = structure.with_name(f".{structure.name}.zstar-phonopy")
+                irrep_structure = structure.with_name(f".{structure.name}.zstar-phonopy-irrep")
+                temporary = [qpoint_structure, irrep_structure]
+                write_phonopy_compatible_stru(structure, qpoint_structure)
+                # Phonopy 2.38 rejects PRIMITIVE_AXES=auto with MAGMOM present.
+                write_phonopy_compatible_stru(structure, irrep_structure, include_magnetism=False)
+            common = ["phonopy", f"--dim={dimension}", tolerance_arg, f"--{calculator}", *nac_args]
+            qpoint_command = [*common, "-c", str(qpoint_structure)]
+            irrep_command = [*common, "-c", str(irrep_structure), "--qpoints=0 0 0"]
+
         _run_phonopy(
-            irrep_command,
+            [*qpoint_command, "-v", "--qpoints=0 0 0", "--eigenvectors"],
+            stage="Gamma eigenvector calculation",
+        )
+        _run_phonopy(
+            [*irrep_command, "--pa=auto", "--irreps=0 0 0 1e-3"],
             stage="irreducible-representation calculation",
         )
     finally:
-        if normalized is not None:
-            normalized.unlink(missing_ok=True)
-        if normalized_irrep is not None:
-            normalized_irrep.unlink(missing_ok=True)
+        for path in temporary:
+            path.unlink(missing_ok=True)
 
     outputs = {
         "dimension": dimension,

@@ -45,9 +45,10 @@ pip install .
 
 ### 2. 安装并配置计算软件
 
-本案例需要安装 [ABACUS](https://github.com/deepmodeling/abacus-develop)，推荐使用经过测试的
-[LTSv3.10.0 版本](https://github.com/deepmodeling/abacus-develop/releases/tag/LTSv3.10.0)。
-同时还需要安装 [PYATB](https://github.com/pyatb/pyatb)；Phonopy 会随 ZStar 一同安装。
+本案例需要安装 [ABACUS](https://github.com/deepmodeling/abacus-develop) 和
+[PYATB](https://github.com/pyatb/pyatb)。Phonopy 会随 ZStar 一同安装。
+SiC 非磁性 LCAO 文本矩阵流程已实测 3.10.0 LTS、3.10.1 LTS 和 develop 3.11.0-beta16。
+各版的输出文件名和 3.10.1 在合肥超算上的 FFT 链接要求见[工作流诊断](workflow_diagnostics.zh-CN.md)。
 
 安装 ABACUS 和 PYATB 后，请按照
 [计算软件配置教程](cli_reference.zh-CN.md#计算软件路径配置)设置可执行文件路径及
@@ -72,6 +73,9 @@ zstar bec run
 zstar bec stat
 zstar bec post
 ```
+
+提交前先看 `[PLAN]`。按默认空间群识别容差 0.001 Å，这个 SiC 原胞需要
+2 个位移和 1 个参考态。续算时，计划数包含已经完成的构型。
 
 `bec pre` 生成参考态及对称性适配位移任务；`bec run` 依次完成绝缘性检查、
 ABACUS 自洽计算和 PYATB 极化计算，再次执行时会续算未完成阶段；`bec post`
@@ -608,7 +612,7 @@ DFPT。[原生响应指南](vasp_native_response.zh-CN.md)说明张量约定、R
 
 ```bash
 zstar phonon pre --root . --calculator abacus \
-  --stru STRU --dim "2 2 2" --symmprec 1e-3
+  --stru STRU --dim "2 2 2"
 zstar phonon run --root .
 ```
 
@@ -855,7 +859,8 @@ ZStar 会探测实际使用的 PYATB 可执行文件：
 
 ## 静电势分析
 
-`zstar pot` 可分析 ABACUS 的 `ElecStaticPot.cube`：
+`zstar pot` 可分析 ABACUS 的静电势。使用新版时，请按实际输出将示例中的
+`ElecStaticPot.cube` 改为 `potes.cube` 或 `pot_es.cube`。
 
 ```bash
 zstar pot --cube OUT.ABACUS/ElecStaticPot.cube \
@@ -872,7 +877,7 @@ zstar pot --cube OUT.ABACUS/ElecStaticPot.cube \
 `Delta V_vac = -1.65e-5 eV`，alpha-In2Se3 的
 `Delta V_vac = 1.220812 eV`。
 
-![二维材料静电势代表性结果](paper_figures/potential_examples_2d.png)
+<img class="potential-figure" src="paper_figures/potential_examples_2d.png" alt="二维材料静电势代表性结果">
 
 完整命令、适用边界和 SnS/SnSe/SnTe 方向对比见[中文示例文档](potential_examples.zh-CN.md)。
 

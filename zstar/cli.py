@@ -20,6 +20,7 @@ import os
 from pathlib import Path as PathLib
 import sys
 
+from .symmetry_policy import DEFAULT_SYMPREC
 from . import __version__
 
 VERSION_STR = f"ZStar {__version__}"
@@ -314,8 +315,8 @@ def zstar_cli(argv=None, *, _canonical=True) -> None:
         help='Directory containing ABACUS numerical orbitals (.orb).',
     )
     parser_gen.add_argument('--symmprec', '--tol', type=float,
-                            help='Symmetry precision of STRU, default is 1e-3',
-                            default=1e-3)
+                            help='Space-group tolerance in Angstrom (default 1e-3)',
+                            default=DEFAULT_SYMPREC)
     parser_gen.add_argument('--atom', type=str,
                             help='List of atoms separated by space',
                             default=None)
@@ -378,8 +379,8 @@ def zstar_cli(argv=None, *, _canonical=True) -> None:
     )
     parser_deal.add_argument('--stru', help='Path to the STRU file', default='STRU')
     parser_deal.add_argument('--symmprec', '--tol', type=float,
-                             help='Symmetry precision of STRU, default is 1e-3',
-                             default=1e-3)
+                             help='Space-group tolerance in Angstrom (default 1e-3)',
+                             default=DEFAULT_SYMPREC)
     parser_deal.add_argument('--solo', action='store_true',
                              help='Running type of deal_polar: set solo for only polar')
     deal_calc = parser_deal.add_mutually_exclusive_group()
@@ -406,8 +407,8 @@ def zstar_cli(argv=None, *, _canonical=True) -> None:
     parser_borns.add_argument('--reduced', default='BEC.rep.raw.dat',
                               help='Reduced Born file with starred atoms '
                                    '(default: BEC.rep.raw.dat)')
-    parser_borns.add_argument('--symmprec', '--tol', type=float, default=1e-3,
-                              help='Symmetry precision (default: 1e-3)')
+    parser_borns.add_argument('--symmprec', '--tol', type=float, default=DEFAULT_SYMPREC,
+                              help='Space-group tolerance in Angstrom (default 1e-3)')
     parser_borns.add_argument('--out', default='born_generation_from_symm.log',
                               help='Generation log output '
                                    '(default: born_generation_from_symm.log)')
@@ -419,8 +420,8 @@ def zstar_cli(argv=None, *, _canonical=True) -> None:
     parser_born.add_argument('--dim', type=int, choices=[0, 1, 2, 3], default=3)
     parser_born.add_argument('--stru', help='Path to the STRU file', default='STRU')
     parser_born.add_argument('--symmprec', '--tol', type=float,
-                             help='Symmetry precision of STRU, default is 1e-3',
-                             default=1e-3)
+                             help='Space-group tolerance in Angstrom (default 1e-3)',
+                             default=DEFAULT_SYMPREC)
     parser_born.add_argument('--solo', action='store_true',
                              help='Running type of deal_polar: set solo for only polar')
     born_calc = parser_born.add_mutually_exclusive_group()
@@ -434,8 +435,8 @@ def zstar_cli(argv=None, *, _canonical=True) -> None:
     parser_polar.add_argument('--dim', type=int, choices=[0, 1, 2, 3], default=3)
     parser_polar.add_argument('--stru', help='Path to the STRU file', default='STRU')
     parser_polar.add_argument('--symmprec', '--tol', type=float,
-                              help='Symmetry precision of STRU, default is 1e-3',
-                              default=1e-3)
+                              help='Space-group tolerance in Angstrom (default 1e-3)',
+                              default=DEFAULT_SYMPREC)
     parser_polar.add_argument('--solo', action='store_true',
                               help='Running type of deal_polar: set solo for only polar')
     polar_calc = parser_polar.add_mutually_exclusive_group()
@@ -474,8 +475,8 @@ def zstar_cli(argv=None, *, _canonical=True) -> None:
     parser_ph = subparsers.add_parser('ph', help='Generate phonon data.')
     parser_ph.add_argument('--stru', help='Path to the STRU file', default='STRU')
     parser_ph.add_argument('--symmprec', '--tol', type=float,
-                           help='Symmetry precision of STRU, default is 1e-3',
-                           default=1e-3)
+                           help='Space-group tolerance in Angstrom (default 1e-3)',
+                           default=DEFAULT_SYMPREC)
     parser_ph.add_argument('--node', help='Node to sub', default='s1')
     parser_ph.add_argument('--dim', help='Dim of phonopy', default='1 1 1')
 
@@ -501,8 +502,8 @@ def zstar_cli(argv=None, *, _canonical=True) -> None:
         metavar=('QX', 'QY', 'QZ'),
     )
     parser_postph.add_argument('--symmprec', '--tol', type=float,
-                               help='Symmetry precision of STRU, default is 1e-3',
-                               default=1e-3)
+                               help='Use the preparation tolerance unless explicitly overridden',
+                               default=None)
 
     # ---------------- CP2K BEC backend ----------------
     parser_cp2k = subparsers.add_parser(
@@ -1115,8 +1116,8 @@ def zstar_cli(argv=None, *, _canonical=True) -> None:
     parser_symcheck.add_argument('--allfile', default='BEC.raw.dat', required=False,
                                  help='Full reference Born tensor file '
                                       '(e.g., BEC.raw.dat)')
-    parser_symcheck.add_argument('--symmprec', '--tol', type=float, default=1e-3,
-                                 help='Symmetry precision (default: 1e-3)')
+    parser_symcheck.add_argument('--symmprec', '--tol', type=float, default=DEFAULT_SYMPREC,
+                                 help='Space-group tolerance in Angstrom (default 1e-3)')
     parser_symcheck.add_argument('--out', default='BEC_symmetry.txt',
                                  help='Text report output '
                                       '(default: BEC_symmetry.txt)')
@@ -1130,7 +1131,7 @@ def zstar_cli(argv=None, *, _canonical=True) -> None:
     parser_wyckoff = subparsers.add_parser('wyckoff', help='Get Wyckoff positions.')
     parser_wyckoff.add_argument('--stru', help='Path to the STRU file', default='STRU')
     parser_wyckoff.add_argument(
-        '--symprec', type=float, default=1.0e-3,
+        '--symprec', type=float, default=DEFAULT_SYMPREC,
         help='Cartesian symmetry tolerance in Angstrom (default: 1e-3).'
     )
 
@@ -1510,7 +1511,7 @@ def zstar_cli(argv=None, *, _canonical=True) -> None:
         help='Analyze ABACUS electrostatic-potential cube files.'
     )
     parser_potential.add_argument('--cube', default=None,
-                                  help='Path to ElecStaticPot.cube. Auto-detects by default.')
+                                  help='ABACUS electrostatic potential cube. Auto-detects LTS and develop names.')
     parser_potential.add_argument('--outdir', default=None,
                                   help='Output directory. Defaults to the cube directory.')
     parser_potential.add_argument('--prefix', default='ElecStaticPot',
@@ -2307,6 +2308,8 @@ def zstar_cli(argv=None, *, _canonical=True) -> None:
                           f"advisory budget remaining: {accounting['budget_remaining_core_hours']}")
                     print(accounting['scope'])
         elif args.workflow_action == 'script':
+            if args.submit and not (PathLib(args.root) / "0.no-move").is_dir():
+                raise SystemExit("Run zstar bec pre before submitting so the displacement count is known.")
             script = generate_backend_script(
                 root=args.root,
                 backend=args.backend,

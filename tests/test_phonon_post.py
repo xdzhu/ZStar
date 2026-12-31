@@ -71,6 +71,7 @@ class PhononPostTests(unittest.TestCase):
             finally:
                 os.chdir(previous)
 
+    @patch("zstar.phonon_post.uses_split_cli", new=lambda: False)
     def test_postprocess_runs_force_qpoint_and_irrep_stages(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -106,6 +107,7 @@ class PhononPostTests(unittest.TestCase):
             self.assertFalse(normalize.call_args_list[1].kwargs["include_magnetism"])
             self.assertEqual(report["force_logs"], 1)
 
+    @patch("zstar.phonon_post.uses_split_cli", new=lambda: False)
     def test_bulk_nac_passes_explicit_q_direction(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -170,6 +172,7 @@ class PhononPostTests(unittest.TestCase):
             finally:
                 os.chdir(previous)
 
+    @patch("zstar.phonon_post.uses_split_cli", new=lambda: False)
     def test_vasp_postprocess_collects_vasprun_outputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

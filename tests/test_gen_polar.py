@@ -211,7 +211,7 @@ H
             self.assertEqual(result.engine, "none-molecular")
             self.assertEqual(result.representatives, (1, 2, 3))
 
-    def test_symmetry_failure_explains_all_atom_fallback(self):
+    def test_symmetry_failure_requests_geometry_check(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             structure = root / "STRU"
@@ -241,7 +241,7 @@ A
                 "zstar.symmetry_reduction.spglib.get_symmetry_dataset",
                 return_value=None,
             ):
-                with self.assertRaisesRegex(RuntimeError, "--all.*--symmprec"):
+                with self.assertRaisesRegex(RuntimeError, "--symmprec.*Check lattice"):
                     reduce_abacus_atoms(structure, dimensionality=3)
 
     def test_cli_preserves_input_functional_without_explicit_xc(self):

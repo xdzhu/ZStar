@@ -1,3 +1,16 @@
+## 0.4.1 - 2026-12-31
+
+- Use a common 0.001 Å default for space-group detection, site mapping,
+  and displacement generation. Convert to calculator units at the interface.
+- Construct orthogonal Cartesian symmetry operations in a group-invariant
+  metric without modifying lattice vectors or atomic positions. Report the
+  displacement count before submission and preserve the requested tolerance.
+- Support the nonmagnetic LCAO text-matrix and output layouts tested with
+  ABACUS 3.10.0 LTS, 3.10.1 LTS, and 3.11.0-beta16. Check for incomplete or
+  ambiguous outputs and verify matrix contents before reusing converted files.
+- Move the Chinese overview and release documents under docs. Keep both
+  languages accessible from the project homepage.
+
 ## 0.4.0 - 2026-11-24
 
 - Prepare predicted Hamiltonians from DeepH, HamGNN, NextHAM, and Hot-Ham for

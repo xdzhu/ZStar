@@ -113,6 +113,20 @@ class DocumentationLayoutTests(unittest.TestCase):
                     if not url.scheme and not url.netloc:
                         self.assertTrue((path.parent / unquote(url.path)).is_file(), source)
 
+    def test_displacement_plan_and_validation_links_are_published(self):
+        for name in ("README.md", "docs/overview.zh-CN.md", "docs/user_guide.md",
+                     "docs/user_guide.zh-CN.md"):
+            with self.subTest(name=name):
+                page = (ROOT / name).read_text(encoding="utf-8")
+                self.assertIn("0.001 Å", page)
+                self.assertIn("[PLAN]", page)
+        record = "development/symmetry_abacus_validation.md"
+        self.assertTrue((ROOT / "docs" / record).is_file())
+        for name in ("workflow_diagnostics.md", "workflow_diagnostics.zh-CN.md"):
+            page = (ROOT / "docs" / name).read_text(encoding="utf-8")
+            self.assertIn(f"]({record})", page)
+        self.assertIn(f"include docs/{record}", (ROOT / "MANIFEST.in").read_text(encoding="utf-8"))
+
     def test_pdf_renderer_reads_full_guides_relative_to_their_directory(self):
         renderer = (ROOT / "docs" / "render_readme_pdfs.mjs").read_text(encoding="utf-8")
         for guide, pdf in (("user_guide.md", "README.en.pdf"),

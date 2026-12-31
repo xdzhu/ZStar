@@ -19,6 +19,7 @@ from typing import Sequence
 
 import numpy as np
 
+from .abacus_compat import final_structure, infer_pyatb_valence, pyatb_source
 from .configuration import launcher_command, normalize_execution_system, resolve_parallelism
 from .job_headers import compose_job_script, torque_ppn
 from .pyatb_precision import precision_command
@@ -128,8 +129,8 @@ def _input_value(path: Path, key: str) -> str | None:
 def _abacus_complete(stage: Path) -> bool:
     if list(stage.glob(".abacus_done*")):
         return True
-    logs = list(stage.glob("OUT.*/running_scf.log")) + list(stage.glob("OUT.*/running_relax.log"))
-    markers = ("charge density convergence is achieved", "calculation finished", "relaxation is converged")
+    logs = list(stage.glob("OUT.*/running_scf.log")) + list(stage.glob("OUT.*/running_relax.log")) + list(stage.glob("OUT.*/running_cell-relax.log"))
+    markers = ("#scf is converged#", "charge density convergence is achieved", "calculation finished", "relaxation is converged")
     return any(any(marker in log.read_text(encoding="utf-8", errors="ignore").lower() for marker in markers)
                for log in logs)
 
@@ -160,51 +161,6 @@ def format_piezoelectric_status(states: Sequence[dict[str, object]]) -> str:
             f"{str(state['abacus']):<11} {str(state['pyatb']):<11}"
         )
     return "\n".join(lines)
-
-
-_NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][-+]?\d+)?"
-
-
-def _upf_valence(path: Path) -> float:
-    text = path.read_text(encoding="utf-8", errors="ignore")[:100000]
-    for pattern in (rf"z_valence\s*=\s*[\"']({_NUMBER})", rf"Z\s*valence\s*=\s*({_NUMBER})"):
-        match = re.search(pattern, text, re.I)
-        if match:
-            return float(match.group(1).replace("D", "E").replace("d", "e"))
-    raise ValueError(f"cannot determine z_valence from pseudopotential: {path}")
-
-
-def infer_pyatb_valence(stage: str | Path) -> tuple[float, ...]:
-    """Infer PYATB species valences from STRU-referenced UPF files."""
-
-    root = Path(stage).resolve()
-    lines = (root / "STRU").read_text(encoding="utf-8").splitlines()
-    values: list[float] = []
-    in_species = False
-    section_names = {
-        "ATOMIC_SPECIES", "NUMERICAL_ORBITAL", "ABFS_ORBITAL", "LATTICE_CONSTANT",
-        "LATTICE_VECTORS", "ATOMIC_POSITIONS", "NUMERICAL_DESCRIPTOR",
-    }
-    for raw in lines:
-        fields = raw.split("#", 1)[0].split()
-        if not fields:
-            continue
-        key = fields[0].upper()
-        if key in section_names:
-            if in_species and key != "ATOMIC_SPECIES":
-                break
-            in_species = key == "ATOMIC_SPECIES"
-            continue
-        if in_species:
-            if len(fields) < 3:
-                break
-            pseudo = Path(fields[2]).expanduser()
-            if not pseudo.is_absolute():
-                pseudo = root / pseudo
-            values.append(_upf_valence(pseudo))
-    if not values:
-        raise ValueError("cannot infer PYATB valence list from STRU; pass --valence")
-    return tuple(values)
 
 
 def _run_command(command: str, *, cwd: Path, log: Path, env: dict[str, str], dry_run: bool) -> None:
@@ -264,24 +220,20 @@ def run_abacus_piezoelectric_workflow(
                     (stage / ".abacus_done").touch()
             calculation = (_input_value(stage / "INPUT", "calculation") or "scf").lower()
             if calculation in {"relax", "cell-relax"} and not dry_run:
-                relaxed = next(iter(stage.glob("OUT.*/STRU_ION_D")), None)
+                relaxed = final_structure(stage)
                 if relaxed is None:
                     raise RuntimeError(f"relaxed structure is missing: {stage.name}")
                 initial = stage / "STRU_INITIAL"
                 if not initial.exists():
                     shutil.copy2(stage / "STRU", initial)
                 shutil.copy2(relaxed, stage / "STRU")
-                relax_log = next(iter(stage.glob("OUT.*/running_relax.log")), None)
-                if relax_log is not None:
-                    compat = relax_log.with_name("running_scf.log")
-                    if not compat.exists():
-                        shutil.copy2(relax_log, compat)
             if not _pyatb_complete(stage):
                 pyatb_dir = stage / "pyatb"
                 if not (pyatb_dir / "Input").is_file():
+                    source = stage if dry_run else pyatb_source(stage)
                     values = " ".join(f"{value:g}" for value in species_valence)
                     command = (
-                        f"{shlex.quote(pyatb_input)} -i {shlex.quote(str(stage))} "
+                        f"{shlex.quote(pyatb_input)} -i {shlex.quote(str(source))} "
                         f"-o {shlex.quote(str(pyatb_dir))} --polar --valence {values}"
                     )
                     _run_command(command, cwd=stage, log=log, env=env, dry_run=dry_run)
@@ -327,7 +279,7 @@ def collect_abacus_piezoelectric_workflow(
     if missing or metallic:
         details = []
         if missing:
-            details.append("missing parseable istate.info gap: " + ", ".join(missing))
+            details.append("missing parseable istate.info/eig_occ.txt gap: " + ", ".join(missing))
         if metallic:
             details.append("non-insulating stage: " + ", ".join(metallic))
         raise ValueError("piezoelectric collection requires insulating stages; " + "; ".join(details))

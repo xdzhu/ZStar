@@ -107,7 +107,7 @@ alpha_1D = A_perp (epsilon_supercell - I) / (4 pi)
 `INPUT` 同级目录，保留案例的轴向 k 网格：
 
 ```bash
-zstar bec pre --stru STRU --input INPUT --dim 1 --symmprec 1e-5
+zstar bec pre --stru STRU --input INPUT --dim 1
 
 zstar bec job --system shell --dim 1 --output run.sh
 bash run.sh

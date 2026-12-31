@@ -78,13 +78,52 @@ a dry run does not certify an insulating state.
 For an isolated molecule, the reference check instead verifies the explicit
 Gamma SCF occupations and gap; a crystalline band path is not applicable.
 
-**Symmetry.** Preparation, execution and collection report the selected
-`--symmprec`, operation count, maximum Cartesian `|R^T R - I|` and atom-mapping
-error. ZStar does not silently change the tolerance or orthogonalize a rejected
-operation. A failure prints the measured error and suggests a stricter
-`--symmprec` or refinement of the structure. A smaller tolerance may reduce
-symmetry and require more displacements: prepare a new workspace rather than
-mixing results from different displacement ensembles.
+**Symmetry.** Space-group recognition defaults to 0.001 Å. Unified response
+uses the shared invariant metric of the detected group for Cartesian tensor
+rotations. The reference cell, atomic coordinates and fractional operations
+remain unchanged. Check the raw and corrected rotation errors and site
+mapping residual in `.zstar/symmetry.json`. If mapping fails, check units,
+species, boundary conditions and the reference structure. Review the
+displacement and reference counts printed before execution. A real
+distortion below the recognition tolerance may be unresolved. New shared jobs
+record a fingerprint of the integer rotations and site permutations. Execution
+and collection check the same group action independently of the operation
+order. For polar or soft-mode systems, compare the raw responses with the
+results after enforcing the acoustic sum rule.
+
+**ABACUS versions.** ZStar requests text matrices with `out_mat_hs2 1` and
+`out_mat_r 1`. Develop accepts the first as an alias for `out_hsr 1`.
+ZStar consolidates conflicting switches and retains optional precision fields.
+All three tested builds accept those inputs. In 3.10.1 LTS these parameters
+only switch the outputs on or off. The second integer sets the text precision
+in 3.11.0-beta16. ABACUS internal symmetry settings
+remain independent from ZStar's space-group tolerance.
+
+| Data | 3.10 LTS | 3.11 develop |
+|---|---|---|
+| Input echo | `INPUT` | `INPUT.info` |
+| Occupations | `istate.info` | `eig_occ.txt` |
+| Nonmagnetic charge | `SPIN1_CHG.cube` | `chg.cube` |
+| Electrostatic potential | `ElecStaticPot.cube` | `potes.cube` or `pot_es.cube` |
+| Relaxed structure | `STRU_ION_D` | `STRU_FINAL` |
+| Hamiltonian and overlap | `data-HR-sparse_SPIN0.csr`, `data-SR-sparse_SPIN0.csr` | `hrs1_nao.csr`, `sr_nao.csr` |
+| Position | `data-rR-sparse.csr` | `rrx_nao.csr`, `rry_nao.csr`, `rrz_nao.csr` |
+
+For nonmagnetic LCAO text CSR, ZStar creates a private PYATB view under each
+stage's `.zstar/` and preserves the native `OUT.*` files. Develop omits zero
+blocks independently for each matrix. Conversion aligns the union of lattice
+vectors and stops on missing files, truncated records or conflicting position
+components. Check the `INPUT` suffix if several `OUT.*` directories exist.
+Keep charge, occupation and matrix outputs from different versions separate. Spin-polarized, binary, NPZ and appended multi-frame matrices are
+outside this validation.
+
+SiC passed on 3.10.0 LTS, 3.10.1 LTS and 3.11.0-beta16 on the Hefei cluster.
+The CPU code in 3.10.1 uses `fftw_plan_guru_dft` with two batch dimensions.
+The Intel MKL 2021.3 interface returned a null plan in this environment.
+If an abnormal initial charge precedes `Can't find even an electron!` at the
+first SCF step, check the FFT interface and the initial electron count.
+Linking native double-precision FFTW3 and its threading library before MKL
+resolved this case. See the [regression record](development/symmetry_abacus_validation.md).
 
 **Gamma stability.** `zstar bec post` saves the eigenvector audit alongside
 the BEC and force constants. The classification uses mass-weighted overlap

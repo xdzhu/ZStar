@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .symmetry_policy import DEFAULT_SYMPREC
 from .verify_born_symmetry import read_abacus_stru
 
 try:
@@ -39,7 +40,7 @@ def _dataset_value(dataset, name: str):
 def reduce_abacus_atoms(
     structure: str | Path,
     *,
-    symprec: float = 1.0e-3,
+    symprec: float = DEFAULT_SYMPREC,
     dimensionality: int = 3,
 ) -> SymmetryReduction:
     """Return one-based independent atom indices for an ABACUS ``STRU``.
@@ -90,8 +91,8 @@ def reduce_abacus_atoms(
     if dataset is None:
         raise RuntimeError(
             "spglib could not identify a symmetry dataset for "
-            f"{Path(structure).resolve()}. Rerun with --all to generate "
-            "all-atom displacements, or adjust --symmprec."
+            f"{Path(structure).resolve()} at --symmprec {symprec:g} A. "
+            "Check lattice units, coordinates and species before generating displacements."
         )
     equivalent = tuple(
         int(value) for value in _dataset_value(dataset, "equivalent_atoms")

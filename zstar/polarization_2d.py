@@ -122,7 +122,14 @@ def _find_geometry_block(lines: Sequence[str]) -> int:
 
 
 def find_charge_cube(directory: str | Path) -> Path:
+    from .abacus_compat import charge_files, select_stage_files
+
     root = Path(directory)
+    densities = [p for p in charge_files(root, include_direct=True) if p.suffix == ".cube"]
+    if len(densities) > 1:
+        raise ValueError(f"Expected a single total charge density under {root}")
+    if densities:
+        return densities[0].resolve()
     candidates: list[Path] = []
     patterns = (
         "OUT.*/SPIN*_CHG*.cube",
@@ -137,17 +144,22 @@ def find_charge_cube(directory: str | Path) -> Path:
         candidates.extend(root.glob(pattern))
     unique = sorted(
         {
-            path.resolve()
+            path
             for path in candidates
             if path.is_file()
             and path.stat().st_size > 0
             and "elecstaticpot" not in path.name.lower()
             and "potential" not in path.name.lower()
+            and not path.name.lower().startswith(("pot", "pchg"))
+            and "_ini" not in path.name.lower()
         }
     )
     if not unique:
         raise FileNotFoundError(f"No ABACUS charge-density cube found under {root}")
-    return unique[0]
+    selected = select_stage_files(root, unique)
+    if len(selected) != 1:
+        raise ValueError(f"Ambiguous charge-density cubes under {root}")
+    return selected[0].resolve()
 
 
 def _periodic_unwrap(values: np.ndarray, center: float, period: float) -> np.ndarray:

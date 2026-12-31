@@ -6,7 +6,7 @@ verify_born_symmetry.py
 双模：
 1) 验证模式（BEC.raw.dat 存在）：
    - 对每个 reduced 原子，找出映射到其等价原子的空间群操作 (R|t)
-   - 计算笛卡尔旋转 R_cart = L * R * L^{-1}
+   - 在群不变度量下统一构造笛卡尔旋转 R_cart
    - 预测 Z_pred = R_cart @ Z_reduced @ R_cart.T 与 Z_ref 对比
    - 屏幕并排小表格（3位小数），写 txt/json（可选 csv）
    - 汇总全原子对称均值 + 电中性修正，写 BEC.dat
@@ -20,7 +20,6 @@ verify_born_symmetry.py
 
 依赖：
   - spglib
-（可选）ase.data.atomic_numbers（没有也能跑）
 """
 
 import argparse
@@ -34,15 +33,12 @@ from collections import defaultdict
 
 import numpy as np
 
+from .symmetry_policy import DEFAULT_SYMPREC, cartesian_rotations
+
 try:
     import spglib
 except Exception:
     spglib = None
-
-try:
-    from ase.data import atomic_numbers
-except Exception:
-    atomic_numbers = None
 
 
 BORN_OUTPUT_PRECISION = 8
@@ -51,72 +47,11 @@ BORN_OUTPUT_WIDTH = 13
 
 # ========================== 基础 I/O ==========================
 
-def _strip_comments(text: str) -> str:
-    text = re.sub(r"#.*|//.*", "", text)
-    text = re.sub(r"\n{2,}", "\n", text)
-    return text
-
-
 def read_abacus_stru(path: str) -> Tuple[np.ndarray, np.ndarray, List[str]]:
-    """
-    极简 STRU 解析器：
-    返回 (lattice[3,3] Angstrom, frac[N,3], symbols[N])
-    - 支持注释行（# 或 //）
-    - ATOMIC_POSITIONS 支持 Direct/Cartesian；若 Cartesian 将转换为分数坐标
-    """
-    with open(path, "r") as f:
-        contents = _strip_comments(f.read())
-
-    m = re.search(r"LATTICE_CONSTANT\s*\n\s*([-\d\.Ee+]+)", contents)
-    if not m:
-        raise ValueError("Failed to find LATTICE_CONSTANT in STRU")
-    a0 = float(m.group(1))  # Å
-
-    m = re.search(r"LATTICE_VECTORS\s*\n(.+?)\n\s*ATOMIC_POSITIONS", contents, flags=re.S)
-    if not m:
-        raise ValueError("Failed to find LATTICE_VECTORS in STRU")
-    vec_block = m.group(1).strip().splitlines()
-    if len(vec_block) < 3:
-        raise ValueError("LATTICE_VECTORS needs 3 lines")
-    lattice = np.array([[float(x) for x in line.split()] for line in vec_block[:3]], dtype=float)  # rows a,b,c
-    lattice = lattice * a0  # Å
-
-    m = re.search(r"ATOMIC_POSITIONS\s*\n\s*(Direct|Cartesian)\s*\n(.+)$", contents, flags=re.S)
-    if not m:
-        raise ValueError("Failed to parse ATOMIC_POSITIONS block")
-    coord_type = m.group(1).strip()
-    block = m.group(2)
-
-    lines = [ln.strip() for ln in block.strip().splitlines() if ln.strip()]
-    symbols: List[str] = []
-    fracs: List[List[float]] = []
-
-    i = 0
-    while i < len(lines):
-        sym = lines[i].split()[0]; i += 1
-        # magnetism line（可能没有）
-        try:
-            _ = float(lines[i].split()[0])
-            i += 1
-        except Exception:
-            pass
-        # number of atoms
-        n = int(float(lines[i].split()[0])); i += 1
-        for _ in range(n):
-            xyz = [float(x) for x in lines[i].split()[:3]]
-            i += 1
-            symbols.append(sym)
-            fracs.append(xyz)
-
-    fracs = np.array(fracs, dtype=float)
-    if coord_type.lower().startswith("cart"):
-        # Cartesian -> fractional: r = Lcol @ f  =>  f = Lcol^{-1} @ r
-        Lcol = lattice.T
-        fracs = fracs @ np.linalg.inv(Lcol)
-
-    # wrap to [0,1)
-    fracs = fracs - np.floor(fracs)
-    return lattice, fracs, symbols
+    """Use the Wyckoff reader so checks and reduction see the same Angstrom cell."""
+    from .structure_io import read_abacus_stru as read
+    data = read(path)
+    return data.lattice_angstrom, data.positions_fractional % 1.0, list(data.symbols)
 
 
 def load_born_all(path: Optional[str]) -> Tuple[Dict[int, np.ndarray], Dict[int, str], Set[int]]:
@@ -196,37 +131,6 @@ def load_born_reduced(path: str) -> Tuple[set, Dict[int, np.ndarray]]:
 
 # ====================== 群操作与映射 ======================
 
-def _wrap01(x, tol=1e-6):
-    y = x - np.round(x)
-    y[np.abs(y) < tol] = 0.0
-    return y
-
-
-def find_ops_mapping(rotations: np.ndarray, translations: np.ndarray,
-                     fi: np.ndarray, fj: np.ndarray, tol=1e-5) -> List[int]:
-    """
-    寻找使 fj == R fi + t (mod 1) 成立的操作编号列表
-    """
-    hits: List[int] = []
-    for k, (R, t) in enumerate(zip(rotations, translations)):
-        cand = R @ fi + t
-        delta = _wrap01(cand - fj, tol=tol)
-        if np.linalg.norm(delta, ord=np.inf) < tol:
-            hits.append(k)
-    return hits
-
-
-def cart_rotation_from_fractional(L_rows: np.ndarray, R_int: np.ndarray) -> np.ndarray:
-    """
-    L_rows: 行给 a,b,c 的 3x3（Å）
-    R_int : 分数系整数旋转
-    返回 R_cart（正交矩阵）
-    """
-    Lcol = np.array(L_rows, dtype=float).T
-    invL = np.linalg.inv(Lcol)
-    return Lcol @ R_int @ invL
-
-
 # ========== 兼容新版（属性）与旧版（字典）spglib 的取字段 ==========
 def _ds_get(ds, name):
     return getattr(ds, name) if hasattr(ds, name) else ds[name]
@@ -271,7 +175,7 @@ def _format_two_mats_side_by_side(Z_left, Z_right, title_left="Z_left", title_ri
 def run_symcheck(stru: str = "STRU",
                  reduced: str = "BEC.rep.raw.dat",
                  all: Optional[str] = "BEC.raw.dat",
-                 symprec: float = 1e-3,
+                 symprec: float = DEFAULT_SYMPREC,
                  out: Optional[str] = "BEC_symmetry.txt",
                  json_path: Optional[str] = "BEC_symmetry.json",
                  csv_path: Optional[str] = None,
@@ -282,18 +186,20 @@ def run_symcheck(stru: str = "STRU",
     if spglib is None:
         raise RuntimeError("spglib is required. Please `pip install spglib`.")
 
+    if not np.isfinite(symprec) or symprec <= 0:
+        raise ValueError("Space-group tolerance must be finite and positive")
     lattice, fracs, symbols = read_abacus_stru(stru)
 
-    # 构建 Z（原子序）给 spglib
-    if atomic_numbers is not None:
-        numbers = [atomic_numbers.get(s, 0) for s in symbols]
-    else:
-        uniq = {s: i + 1 for i, s in enumerate(sorted(set(symbols)))}
-        numbers = [uniq[s] for s in symbols]
+    # Per-species labels also distinguish nonstandard species names.
+    uniq = {s: i + 1 for i, s in enumerate(sorted(set(symbols)))}
+    numbers = [uniq[s] for s in symbols]
 
     cell = (lattice, fracs, numbers)
     dataset = spglib.get_symmetry_dataset(cell, symprec=symprec)
+    if dataset is None:
+        raise ValueError("Cannot identify the reference space group")
     rotations    = _ds_get(dataset, "rotations")
+    cartesian = cartesian_rotations(lattice, rotations)
     translations = _ds_get(dataset, "translations")
     equiv        = _ds_get(dataset, "equivalent_atoms")
     sg_symbol    = _ds_get(dataset, "international")
@@ -362,18 +268,18 @@ def run_symcheck(stru: str = "STRU",
 
         for j in eq_set:
             fj = fracs[j - 1]
-            hits = find_ops_mapping(rotations, translations, fi, fj, tol=max(1e-5, symprec * 2))
+            delta = rotations @ fi + translations - fj
+            residuals = np.linalg.norm((delta - np.rint(delta)) @ lattice, axis=1)
+            hits = np.flatnonzero(residuals <= symprec).tolist()
             if not hits:
-                msg = f"  -> No op mapping {ridx} -> {j}"
-                print(msg)
-                lines.append(msg + "\n")
-                continue
+                raise ValueError(
+                    f"No species-preserving symmetry mapping from atom {ridx} to {j}. "
+                    "Check the reference geometry and the preparation manifest."
+                )
 
             mapped = []
             for op_index in hits:
-                rotation_cartesian = cart_rotation_from_fractional(
-                    lattice, rotations[op_index]
-                )
+                rotation_cartesian = cartesian[op_index]
                 mapped.append(rotation_cartesian @ Z0 @ rotation_cartesian.T)
             Z_pred = np.mean(np.stack(mapped, axis=0), axis=0)
             pred_lists[j].append(Z_pred)  # 收集到目标原子的预测
@@ -383,7 +289,7 @@ def run_symcheck(stru: str = "STRU",
             k = hits[0]
             Rf = rotations[k]
             tf = translations[k]
-            Rc = cart_rotation_from_fractional(lattice, Rf)
+            Rc = cartesian[k]
 
             if has_all:
                 Z_ref = Z_all.get(j)
@@ -472,12 +378,13 @@ def run_symcheck(stru: str = "STRU",
         if len(plist) > 0:
             Z_symm_mean[j] = np.mean(np.stack(plist, axis=0), axis=0)
         else:
-            # 生成模式下：理论上每个等价类都应被某个 reduced 覆盖；若仍无预测，置零兜底
-            # 验证模式下：可用参考值兜底
             if has_all and j in Z_all:
                 Z_symm_mean[j] = Z_all[j]
             else:
-                Z_symm_mean[j] = np.zeros((3, 3), dtype=float)
+                raise ValueError(
+                    f"Missing Born response for atom {j} ({symbols[j - 1]}). "
+                    "Check that every inequivalent atom is represented."
+                )
 
     # 电中性修正：C = - (sum_j Z_pred_mean[j]) / N
     sum_mat = np.zeros((3, 3), dtype=float)
@@ -591,7 +498,7 @@ def _build_cli():
     ap.add_argument("--reduced", default="BEC.rep.raw.dat", help="Path to reduced Born file")
     ap.add_argument("--all", dest="allfile", default="BEC.raw.dat",
                     help="Path to full Born file; if missing, run in generation-only mode")
-    ap.add_argument("--symprec", type=float, default=1e-3, help="Symmetry tolerance (spglib)")
+    ap.add_argument("--symprec", type=float, default=DEFAULT_SYMPREC, help="Symmetry tolerance (spglib)")
     ap.add_argument("--out", default="BEC_symmetry.txt", help="Text report output (verify mode only)")
     ap.add_argument("--json", dest="json_path", default="BEC_symmetry.json", help="JSON output")
     ap.add_argument("--csv", dest="csv_path", default=None, help="Optional CSV output (verify mode only)")

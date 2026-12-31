@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from ase.io import read
 
+from zstar.symmetry_policy import DEFAULT_SYMPREC
 from zstar.shared_response import read_structure
 from zstar.shared_abacus import prepare_shared_abacus
 from zstar.spectra import load_gamma_modes
@@ -69,7 +70,7 @@ def test_packaged_inputs_recreate_response_ensemble(name, expected, tmp_path):
     seed = REPO / 'examples/IR_Raman_Spectra' / name / 'run'
     manifest = prepare_shared_abacus(seed / 'STRU', root=tmp_path / 'unified',
                                      scf_input=seed / 'INPUT', dimension=1,
-                                     symprec=1e-5, method='auto')
+                                     symprec=DEFAULT_SYMPREC, method='auto')
     assert len(manifest['stages']) == expected
     reference = tmp_path / 'unified/0.no-move'
     assert len(list(reference.glob('*.upf'))) == 2

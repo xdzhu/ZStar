@@ -12,6 +12,7 @@ import time
 import numpy as np
 
 from . import spectra, workflow
+from .symmetry_policy import displacement_plan
 from .project_manifest import read_manifest, write_manifest
 from .pyatb_compat import (_OPTICAL_BLOCK_RE, _POLARIZATION_BLOCK_RE,
                           configure_optical_input, detect_pyatb_capabilities,
@@ -34,9 +35,11 @@ def prepare(root, response, *, kind='all', dimension=None):
     # Check geometric completeness before any electronic calculation.
     atoms = read_structure(response/'0.no-move/STRU')
     operations = symmetry_operations(make_phonopy(atoms, symprec=data['symprec_A']),
-                                     dimension=data['dimension'])
+                                     dimension=data['dimension'],
+                                     expected_fingerprint=data.get('operation_fingerprint'))
     reconstruct_raman_derivatives(len(atoms),
         [{**s, 'delta_epsilon':np.zeros((3,3))} for s in data['stages']], operations)
+    displacement_plan(len(data["stages"]), 1, shared=True)
     return write_manifest('spectra', root=root, calculator='abacus',
         dimensionality=data['dimension'], options=dict(kind=kind, method='unified',
         response=os.path.relpath(response, root), response_manifest_sha256=_digest(response/MANIFEST)))
@@ -309,7 +312,9 @@ def collect(root, *, temperature=300., laser=532., broadening=8., points=3001,
                 raise ValueError(f"Displacement differs from manifest: {s['name']}")
             epsilon, _ = read_static_dielectric(static/s['name'])
             observations.append(dict(atom=atom, displacement_A=vector, delta_epsilon=epsilon-epsilon0))
-        operations = symmetry_operations(make_phonopy(atoms, symprec=data['symprec_A']), dimension=data['dimension'])
+        operations = symmetry_operations(make_phonopy(atoms, symprec=data['symprec_A']),
+                                         dimension=data['dimension'],
+                                         expected_fingerprint=data.get('operation_fingerprint'))
         derivative, diagnostics = reconstruct_raman_derivatives(len(atoms), observations, operations)
         factor = {3:1., 2:modes.cell_height_angstrom, 1:modes.area_angstrom2/(4*np.pi),
                   0:modes.volume_angstrom3/(4*np.pi)}[data['dimension']]

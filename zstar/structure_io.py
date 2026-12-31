@@ -14,6 +14,11 @@ import re
 
 import numpy as np
 
+from .symmetry_policy import DEFAULT_SYMPREC
+
+# Preserve the conversion used for archived STRU volumes.
+_BOHR_ANGSTROM = 1.0 / 1.889726125
+
 try:
     import spglib
 except Exception:  # pragma: no cover - declared package dependency
@@ -111,7 +116,8 @@ def read_abacus_stru(path: str | Path) -> StructureData:
     """Read the lattice and atomic positions from an ABACUS ``STRU`` file."""
 
     source = Path(path)
-    lines = source.read_text(encoding="utf-8", errors="ignore").splitlines()
+    lines = [line for raw in source.read_text(encoding="utf-8", errors="ignore").splitlines()
+             if (line := re.split(r"#|//", raw, maxsplit=1)[0].strip())]
     try:
         constant_index = next(index for index, line in enumerate(lines) if line.strip().upper() == "LATTICE_CONSTANT")
         lattice_constant = _float(lines[constant_index + 1].split()[0])
@@ -119,14 +125,16 @@ def read_abacus_stru(path: str | Path) -> StructureData:
         lattice = np.asarray(
             [[_float(token) for token in lines[vector_index + 1 + offset].split()[:3]] for offset in range(3)],
             dtype=float,
-        ) * lattice_constant / 1.889726125
-        species_index = next(index for index, line in enumerate(lines) if line.strip().upper() == "ATOMIC_SPECIES")
+        ) * lattice_constant * _BOHR_ANGSTROM
+        # Geometry-only STRU exports used for Born verification can omit the
+        # species table. Their element labels are carried by ATOMIC_POSITIONS.
+        species_index = next((i for i, line in enumerate(lines) if line.upper() == "ATOMIC_SPECIES"), None)
         position_index = next(index for index, line in enumerate(lines) if line.strip().upper() == "ATOMIC_POSITIONS")
     except (StopIteration, IndexError, ValueError) as exc:
         raise ValueError(f"Cannot parse ABACUS STRU header: {source}") from exc
 
     species: list[str] = []
-    for line in lines[species_index + 1 : position_index]:
+    for line in lines[species_index + 1 : position_index] if species_index is not None else ():
         fields = line.split()
         if len(fields) >= 2 and not line.lstrip().startswith("#"):
             try:
@@ -134,7 +142,7 @@ def read_abacus_stru(path: str | Path) -> StructureData:
             except ValueError:
                 continue
             species.append(fields[0])
-    if not species:
+    if species_index is not None and not species:
         raise ValueError(f"STRU contains no atomic species: {source}")
     mode = lines[position_index + 1].split("#", 1)[0].strip().lower()
     cursor = position_index + 2
@@ -145,14 +153,18 @@ def read_abacus_stru(path: str | Path) -> StructureData:
         if not label:
             cursor += 1
             continue
-        if label not in species:
+        if species and label not in species:
             break
+        if not species and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_+-]*", label):
+            raise ValueError(f"Invalid element label {label!r} in {source}")
         if cursor + 2 >= len(lines):
             raise ValueError(f"Incomplete atomic block for {label} in {source}")
         try:
             count = int(lines[cursor + 2].split("#", 1)[0].strip().split()[0])
         except (IndexError, ValueError) as exc:
             raise ValueError(f"Invalid atom count for {label} in {source}") from exc
+        if count < 0 or cursor + 3 + count > len(lines):
+            raise ValueError(f"Incomplete atomic block for {label} in {source}")
         for raw in lines[cursor + 3 : cursor + 3 + count]:
             fields = raw.split()
             if len(fields) < 3:
@@ -163,17 +175,19 @@ def read_abacus_stru(path: str | Path) -> StructureData:
     coordinates = np.asarray(positions, dtype=float)
     if mode.startswith("cart"):
         if mode == "cartesian":
-            coordinates *= lattice_constant / 1.889726125
+            coordinates *= lattice_constant * _BOHR_ANGSTROM
         elif mode == "cartesian_au":
-            coordinates /= 1.889726125
+            coordinates *= _BOHR_ANGSTROM
         elif mode.startswith("cartesian_angstrom_center_"):
-            axes = mode.rsplit("_", 1)[1]
+            axes = mode.removeprefix("cartesian_angstrom_center_")
             if axes not in {"xy", "xz", "yz", "xyz"}:
                 raise ValueError(f"Unknown STRU coordinate mode: {mode}")
             coordinates += lattice.sum(axis=0) * 0.5 * np.array([axis in axes for axis in "xyz"])
         elif mode != "cartesian_angstrom":
             raise ValueError(f"Unknown STRU coordinate mode: {mode}")
         coordinates = coordinates @ np.linalg.inv(lattice)
+    elif mode != "direct":
+        raise ValueError(f"Unsupported STRU coordinates {mode!r}")
     if len(labels) == 0:
         raise ValueError(f"STRU contains no atomic coordinates: {source}")
     return StructureData(lattice, coordinates, tuple(labels))
@@ -188,7 +202,7 @@ def read_structure(path: str | Path) -> StructureData:
     return read_poscar(source)
 
 
-def wyckoff_summary(path: str | Path, *, symprec: float = 1.0e-3) -> dict:
+def wyckoff_summary(path: str | Path, *, symprec: float = DEFAULT_SYMPREC) -> dict:
     """Return space-group and per-site Wyckoff data using only ``spglib``.
 
     Chemical symbols are mapped to stable integer type labels because spglib

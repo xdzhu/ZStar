@@ -5,6 +5,8 @@ import math
 import shutil
 import numpy as np
 from scipy.spatial.transform import Rotation as R
+
+from .symmetry_policy import DEFAULT_SYMPREC, displacement_plan
 from .stru_analyzer import stru_analyzer
 from typing import Optional, List
 import shlex
@@ -385,9 +387,6 @@ def gen_input_in_folder(
             xc_found = False
             vdw_found = False
             init_chg_found = False
-            # 新增：成对参数的标志位
-            out_mat_hs2_found = False
-            out_mat_r_found = False
 
             for line in lines:
                 # 按键处理
@@ -421,20 +420,6 @@ def gen_input_in_folder(
                 elif line.startswith("init_chg "):
                     init_chg_found = True
                     output_file.write(f"init_chg            {initial_charge}\n")
-                # === 新增：成对绑定的 out_mat_hs2 / out_mat_r ===
-                elif line.startswith("out_mat_hs2 "):
-                    # 不管原值是多少，统一改为 1，并且与 out_mat_r 绑定一起写
-                    out_mat_hs2_found = True
-                    out_mat_r_found = True
-                    output_file.write("out_mat_hs2         1\n")
-                    output_file.write("out_mat_r           1\n")
-                elif line.startswith("out_mat_r "):
-                    # out_mat_r 由上面统一写，这里跳过避免重复
-                    out_mat_hs2_found = True
-                    out_mat_r_found = True
-                    # 不再写出本行
-                    output_file.write("")
-                # =================================================
                 else:
                     output_file.write(line)
 
@@ -455,20 +440,16 @@ def gen_input_in_folder(
                 output_file.write(f"kspacing           {k_grid}\n")
             if not symmetry_found:
                 output_file.write("symmetry            1\n")
-            # 新增：如果两者都没出现，则一起补上
-            if not out_mat_hs2_found and not out_mat_r_found:
-                output_file.write("out_mat_hs2         1\n")
-                output_file.write("out_mat_r           1\n")
 
+        from .abacus_compat import matrix_input
+        from .workflow import _set_abacus_parameter
+
+        generated = Path('INPUT-scf')
+        text = generated.read_text(encoding='utf-8')
         if input_mode == 'pyatb' or nscf_calculator == 'pyatb':
-            from .workflow import _set_abacus_parameter
-            generated = Path('INPUT-scf')
-            text = generated.read_text(encoding='utf-8')
-            # Real-space matrix export requires the general k-point solver,
-            # including for a molecule sampled at the Gamma point only.
-            for key, value in (('gamma_only', '0'), ('out_mat_hs2', '1'), ('out_mat_r', '1')):
-                text = _set_abacus_parameter(text, key, value)
-            generated.write_text(text, encoding='utf-8')
+            # Real-space export requires the general k-point solver at Gamma too.
+            text = _set_abacus_parameter(text, 'gamma_only', '0')
+        generated.write_text(matrix_input(text), encoding='utf-8')
 
         if nscf_calculator == 'abacus':
             for gdir, suffix in zip(gdirs, file_suffix):
@@ -705,7 +686,7 @@ def parse_atom_string(atom_string, star_atom, star_atom_numbers):
 
 
 def gen_polar(f_stru="STRU",
-    symm_tol = 1e-5, 
+    symm_tol = DEFAULT_SYMPREC,
     force_delete=True, 
     atom_input=None, 
     move_input=['x','y','z'],  
@@ -814,6 +795,8 @@ def gen_polar(f_stru="STRU",
 
     if atom_input:
         star_atom_list = parse_atom_string(atom_input, star_atom, star_atom_list)
+    displacement_plan(len(set(star_atom_list)) * len(set(move_input) & set("xyz"))
+                      * (2 if method == "central" else 1), 1)
 
     (
         lattice_constant,

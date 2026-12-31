@@ -8,6 +8,7 @@ from phonopy.structure.atoms import PhonopyAtoms
 import pytest
 import spglib
 
+from zstar.symmetry_policy import DEFAULT_SYMPREC
 from zstar.shared_response import (BOHR_ANGSTROM, actual_displacement, make_phonopy,
     project_response, read_structure, reconstruct_responses, symmetry_operations, write_structure)
 from zstar.shared_abacus import _read_force_block, load_manifest, prepare_shared_abacus
@@ -60,14 +61,21 @@ def test_all_32_point_groups_joint_response(symbol):
 
 
 @pytest.mark.parametrize('case', ['SiC', 'HfO2_t_TZDP', 'In2Se3_PBEsol', 'H2O_PBE', 'CH4_PBE', 'in2se3_legacy'])
-def test_actual_archive_geometries_with_phonopy_seeds(case):
+@pytest.mark.parametrize('rotated', [False, True], ids=['input-frame', 'rotated-frame'])
+def test_actual_archive_geometries_with_phonopy_seeds(case, rotated):
     archive_path = Path(__file__).parents[1] / 'docs/research/shared_response/archive.json'
     archive = json.loads(archive_path.read_text())
     records = archive['cases']
     record = next(c for c in records if c['name'] == case)
     g = record['structure']
-    atoms = PhonopyAtoms(symbols=g['symbols'], cell=g['cell_A'], scaled_positions=g['fractional_positions'])
-    p = make_phonopy(atoms, symprec=1e-5)
+    # A rigid change of Cartesian frame preserves the z axis of slab cells.
+    # Check tensor reconstruction without changing the physical tolerance.
+    cell = np.asarray(g['cell_A'], dtype=float)
+    if rotated:
+        cell = cell @ np.array([[.8, -.6, 0], [.6, .8, 0], [0, 0, 1.]])
+    atoms = PhonopyAtoms(symbols=g['symbols'], cell=cell, scaled_positions=g['fractional_positions'])
+    p = make_phonopy(atoms)
+    assert p.symmetry.tolerance == DEFAULT_SYMPREC
     ops = symmetry_operations(p, dimension=record['dimension'])
     p.generate_displacements(distance=.02 * BOHR_ANGSTROM)
     n = len(atoms)

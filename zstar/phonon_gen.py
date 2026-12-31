@@ -10,6 +10,9 @@ from typing import Optional
 
 import numpy as np
 
+from .phonopy_stru import restore_abacus_precision, uses_split_cli, write_phonopy_compatible_stru
+from .symmetry_policy import DEFAULT_SYMPREC, displacement_plan, phonopy_symprec
+
 
 _ABACUS_SECTION_HEADERS = {
     "ATOMIC_SPECIES",
@@ -88,20 +91,20 @@ def _phonopy_displacements(
     normalized = None
     source = structure
     if calculator == "abacus":
-        from .phonopy_stru import write_phonopy_compatible_stru
-
         normalized = structure.with_name(f".{structure.name}.zstar-phonopy")
         write_phonopy_compatible_stru(structure, normalized)
         source = normalized
+    # Keep the input unit cell as the reference primitive, as in Phonopy 2/3.
+    setup = ["phonopy-init", "--pa=P"] if uses_split_cli() else ["phonopy"]
     command = [
-        "phonopy",
+        *setup,
         f"--dim={dim}",
         "-v",
         "-d",
         f"--{calculator}",
         "-c",
         str(source),
-        f"--tolerance={float(symm_tol):g}",
+        f"--tolerance={phonopy_symprec(symm_tol, calculator):.16g}",
     ]
     try:
         result = subprocess.run(command, text=True, capture_output=True)
@@ -121,7 +124,7 @@ def _phonopy_displacements(
 
 def run_phonopy_and_process_files(
     f_stru: str = "STRU",
-    symm_tol: float = 1e-3,
+    symm_tol: float = DEFAULT_SYMPREC,
     dim: str = "1 1 1",
     abacus_sub: Optional[str] = "abacus_x.sh",
     vasp_sub: Optional[str] = "vasp_scf.sh",
@@ -148,6 +151,7 @@ def run_phonopy_and_process_files(
         reference = read_structure('0.no-move/STRU')
         if given.symbols != reference.symbols or not np.allclose(given.cell, reference.cell, atol=1e-8, rtol=0) or not np.allclose(given.positions, reference.positions, atol=1e-8, rtol=0):
             raise ValueError('The supplied STRU differs from the shared Gamma reference')
+        displacement_plan(len(metadata['stages']), 1, shared=True)
         print('[SHARED] Reusing existing displacements. Run zstar bec run, then zstar phonon post.')
         return [s['name'] for s in metadata['stages']]
     structure_text = structure.read_text(encoding="utf-8", errors="ignore")
@@ -176,6 +180,11 @@ def run_phonopy_and_process_files(
                 "ABACUS phonon INPUT must enable `cal_force 1` before "
                 "running `zstar ph`"
             )
+    if any(re.fullmatch(r"disp-\d+", p.name) and p.is_dir() for p in workdir.iterdir()):
+        raise FileExistsError(
+            "Existing phonon displacement directories found. Resume with zstar phonon run "
+            "or prepare a new ensemble in a clean directory."
+        )
     _phonopy_displacements(
         structure,
         dim=dim,
@@ -186,11 +195,15 @@ def run_phonopy_and_process_files(
     stru_files = sorted(
         path
         for path in workdir.glob("STRU-*")
-        if path.is_file() and "unitcell" not in path.name
+        if is_abacus and path.is_file() and re.fullmatch(r"STRU-\d+", path.name)
     )
     poscar_files = sorted(
-        path for path in workdir.glob("POSCAR-*") if path.is_file()
+        path for path in workdir.glob("POSCAR-*")
+        if not is_abacus and path.is_file() and re.fullmatch(r"POSCAR-\d+", path.name)
     )
+    from .phonon_workflow import validate_displacement_indices
+    plan = validate_displacement_indices(workdir, stru_files or poscar_files)
+    restore_abacus_precision(stru_files, plan)
     generated: list[str] = []
 
     if stru_files:
@@ -224,6 +237,7 @@ def run_phonopy_and_process_files(
     else:
         raise RuntimeError("Phonopy did not generate STRU-* or POSCAR-* files")
 
+    displacement_plan(len(generated))
     print(f"Generated {len(generated)} phonon displacement folders.")
     if abacus_sub and not Path(abacus_sub).is_file() and stru_files:
         print(
@@ -234,4 +248,4 @@ def run_phonopy_and_process_files(
 
 
 if __name__ == "__main__":
-    run_phonopy_and_process_files(f_stru="STRU", symm_tol=0.01, dim="4 4 1")
+    run_phonopy_and_process_files(f_stru="STRU", symm_tol=DEFAULT_SYMPREC, dim="4 4 1")

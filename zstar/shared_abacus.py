@@ -11,8 +11,9 @@ import shutil
 
 import numpy as np
 
+from .symmetry_policy import DEFAULT_SYMPREC, displacement_plan
 from .shared_response import (BOHR_ANGSTROM, DEFAULT_DISTANCE, actual_displacement,
-                              make_phonopy, project_response, read_structure,
+                              make_phonopy, operation_fingerprint, project_response, read_structure,
                               reconstruct_responses, symmetry_operations, write_structure)
 
 MANIFEST = "shared_response.json"
@@ -55,7 +56,7 @@ def load_manifest(root, *, verify=True):
 
 
 def prepare_shared_abacus(f_stru="STRU", *, root=".", scf_input=None,
-                          symprec=1e-5, dimension=3, method="auto",
+                          symprec=DEFAULT_SYMPREC, dimension=3, method="auto",
                           displacement_angstrom=None, input_sets=None,
                           kspacing=None, xc=None, vdw=None, force=False,
                           displacement_scheme="phonopy"):
@@ -119,6 +120,7 @@ def prepare_shared_abacus(f_stru="STRU", *, root=".", scf_input=None,
     elif displacement_scheme != "phonopy":
         raise ValueError("Unknown displacement scheme")
     root.mkdir(parents=True, exist_ok=True)
+    displacement_plan(len(phonon.dataset["first_atoms"]), 1)
     names = [f"disp-{i + 1:03d}" for i in range(len(phonon.supercells_with_displacements))]
     existing = [root / n for n in ["0.no-move", MANIFEST, "phonopy_disp.yaml", *names] if (root / n).exists()]
     if existing:
@@ -188,6 +190,7 @@ def prepare_shared_abacus(f_stru="STRU", *, root=".", scf_input=None,
             "displacement_scheme": displacement_scheme,
             "method": method, "nominal_distance_A": distance, "symprec_A": symprec,
             "length_unit": "angstrom", "force_unit": "eV/angstrom",
+            "operation_fingerprint": operation_fingerprint(phonon, operations),
             "operation_count": len(operations), "stages": stages, "input_hashes": hashes}
     (root / MANIFEST).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print(f"[SHARED] 0.no-move + {len(stages)} Phonopy displacements; BEC and Gamma forces.")
@@ -215,25 +218,23 @@ def _read_force_block(text, natoms):
 
 def read_forces(stage):
     from phonopy.interface.abacus import read_abacus_output
-    from .workflow import scf_is_complete
+    from .workflow import _find_scf_log, _contains_completion_marker
     stage = Path(stage)
-    if not scf_is_complete(stage):
+    log = _find_scf_log(stage)
+    if log is None or not _contains_completion_marker(log):
         raise ValueError(f"SCF is incomplete: {stage}")
-    logs = sorted(stage.glob("OUT.*/running_scf.log"))
-    if len(logs) != 1:
-        raise ValueError(f"Expected exactly one SCF force log in {stage}")
-    text = logs[0].read_text(encoding="utf-8", errors="replace")
+    text = log.read_text(encoding="utf-8", errors="replace")
     if "TOTAL-FORCE (eV/Angstrom)" not in text:
         raise ValueError(f"Missing forces in {stage}; rerun with cal_force 1 in a fresh ensemble")
     natoms = len(read_structure(stage / "STRU"))
     try:
-        values = np.asarray(read_abacus_output(str(logs[0])))
+        values = np.asarray(read_abacus_output(str(log)))
     except (IndexError, TypeError, ValueError):
         values = _read_force_block(text, natoms)
     if values.shape != (natoms, 3) or not np.all(np.isfinite(values)):
         values = _read_force_block(text, natoms)
     if values.shape != (natoms, 3) or not np.all(np.isfinite(values)):
-        raise ValueError(f"Invalid force array in {logs[0]}")
+        raise ValueError(f"Invalid force array in {log}")
     return values
 
 
@@ -352,7 +353,8 @@ def collect_shared_abacus(root=".", *, forces_only=False, nac=False, q_direction
     atoms = read_structure(reference / "STRU")
     phonon = make_phonopy(atoms, symprec=manifest["symprec_A"])
     operations = symmetry_operations(phonon, dimension=manifest["dimension"],
-                                     diagnostics_path=root / ".zstar" / "symmetry.json")
+                                     diagnostics_path=root / ".zstar" / "symmetry.json",
+                                     expected_fingerprint=manifest.get("operation_fingerprint"))
     f0 = read_forces(reference)
     dipole_diagnostics = {}
     if forces_only:
@@ -477,7 +479,7 @@ def collect_shared_abacus(root=".", *, forces_only=False, nac=False, q_direction
             patterns += ['pyatb/Out/input.json', 'pyatb/Out/Polarization/polarization.dat',
                          'pyatb/Out/Polarization/zstar_precision.json']
             if manifest['dimension'] in (1, 2):
-                patterns.append('OUT.*/*CHG.cube')
+                patterns.extend(['OUT.*/*CHG.cube', 'OUT.*/chg.cube', 'OUT.*/chgs[1-4].cube'])
         for pattern in patterns:
             for path in (root/name).glob(pattern):
                 if path.is_file():

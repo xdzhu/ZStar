@@ -135,6 +135,24 @@ check verdict. `zstar bec stat --json` also exposes saved steps and log paths.
 See [workflow logs and failure diagnosis](workflow_diagnostics.md), including
 Gamma-mode reports and missing dielectric-output diagnosis.
 
+New calculations use a space-group tolerance of `1e-3 Å` for the Unified
+Gamma workflow, standalone phonons, Wyckoff analysis and Born reconstruction.
+The standalone Phonopy ABACUS interface uses Bohr, so ZStar passes the
+equivalent value of about `0.001889726 Bohr`. Post-processing reuses the
+preparation tolerance when available.
+ZStar selects `phonopy-init` for displacement generation and force collection
+on [Phonopy 4](https://phonopy.github.io/phonopy/migration-v4.html). Keep
+`phonopy`, `phonopy-init` on 4.x and ZStar in the same environment.
+Standalone Gamma eigenvectors use the input cell. NAC remains opt-in via `--nac`.
+
+Review the plan printed by `bec pre` and `bec job` before submission.
+For example, `Expected displacements: 4 | reference structures: 1 | total structures: 5`
+means five structures in the Unified workflow. Standalone `phonon pre` and
+`phonon job` count the displacements separately. The `spectra job` plan marks
+the BEC ensemble when the spectra workflow reuses it. Counts include stages
+already completed, which are skipped on resume. Use a clean directory when
+preparing an existing case under a different policy.
+
 `zstar bec pre` defaults to ABACUS + PYATB and
 Phonopy's symmetry-adapted Unified BEC/Gamma displacement set, with
 automatic +/- selection. The calculator and `--pyatb` switch remain optional;

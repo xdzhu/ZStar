@@ -4,12 +4,12 @@ import sys
 import glob
 import time
 import json
-import subprocess
-import tempfile
 import shutil
 import math
 import numpy as np
 from pathlib import Path
+
+from .symmetry_policy import DEFAULT_SYMPREC
 
 # 定义常量
 # fractional_disp = 0.001
@@ -169,44 +169,6 @@ def _write_born_for_phonopy(
 
 
 # =========================
-#  Helper: 只取 primitive 段的星标顺序
-# =========================
-def _parse_starred_reduced_primitive(path="reduced_atom.out"):
-    """截取 reduced_atom.out 中 'Primitive cell' 到 'Unit cell' 之间的星标行。
-    返回 [(idx:int, symbol:str)]，按出现顺序。若找不到窗口，则用全文件星标并 WARN。"""
-    if not os.path.isfile(path):
-        return []
-    with open(path, "r") as f:
-        lines = f.readlines()
-
-    start_pat  = re.compile(r'primitive\s+cell', re.IGNORECASE)
-    alt_start  = re.compile(r'atomic\s+positions.*fractional', re.IGNORECASE)
-    end_pat    = re.compile(r'unit\s*cell', re.IGNORECASE)
-
-    start_idx, end_idx = None, None
-    for i, ln in enumerate(lines):
-        if start_pat.search(ln) or alt_start.search(ln):
-            start_idx = i + 1
-            break
-    if start_idx is not None:
-        for j in range(start_idx, len(lines)):
-            if end_pat.search(lines[j]):
-                end_idx = j
-                break
-
-    window = lines[start_idx:end_idx] if (start_idx is not None and end_idx and end_idx > start_idx) else lines
-    if window is lines:
-        print("[symm][WARN] Primitive/Unit cell window not found; using full reduced_atom.out.")
-
-    res = []
-    pat = re.compile(r'^\s*\*\s*(\d+)\s+([A-Za-z][A-Za-z0-9]*)')
-    for ln in window:
-        m = pat.match(ln.strip())
-        if m:
-            res.append((int(m.group(1)), m.group(2)))
-    return res
-
-# =========================
 #  Helper: 从 BEC.dat 读取星标 Born（中性修正后）
 # =========================
 def _load_starred_map_from_symm(path):
@@ -306,67 +268,18 @@ def _read_pyatb_geom(json_path):
     return T, volume_m3
 
 
-def get_star_atom(f_stru, symm_tol=1e-5):
-    from .phonopy_stru import write_phonopy_compatible_stru
+def get_star_atom(f_stru, symm_tol=DEFAULT_SYMPREC):
+    """Use the same input-cell representatives as Cartesian BEC preparation."""
+    from .stru_analyzer import stru_analyzer
+    from .symmetry_reduction import reduce_abacus_atoms, write_reduction_report
 
-    with tempfile.TemporaryDirectory() as temp_dir:
-        current_dir = os.getcwd()
-        temp_stru = os.path.join(temp_dir, "STRU.phonopy")
-        write_phonopy_compatible_stru(f_stru, temp_stru)
-        result = subprocess.run(
-            [
-                "phonopy",
-                "--dim",
-                "1 1 1",
-                "-v",
-                "-d",
-                "--abacus",
-                "-c",
-                temp_stru,
-                f"--tolerance={symm_tol}",
-            ],
-            cwd=temp_dir,
-            capture_output=True,
-            text=True,
-        )
-        if result.returncode != 0:
-            detail = result.stderr.strip() or result.stdout.strip()
-            raise RuntimeError(f"Phonopy symmetry analysis failed: {detail}")
-        with open(os.path.join(current_dir, 'reduced_atom.out'), 'w') as f:
-            f.write('\n'.join(result.stdout.split('\n')[11:-10]))
-
-    # 提取位于 "primitive cell" 之后的 "Atomic positions" 行和 "unit cell" 行之间的文本
-    start_pattern = r'Atomic positions'
-    end_pattern = r'unit cell'
-    pattern = rf'{start_pattern}\s*\(fractional\):\s*\n(.*?){end_pattern}'
-    match = re.search(pattern, result.stdout, re.DOTALL)
-    if match is None:
-        raise ValueError(
-            "Could not parse starred atoms from Phonopy verbose output. "
-            "Check reduced_atom.out for the captured symmetry report."
-        )
-    primitive_unit_cell_text = match.group(1)
-    lines = primitive_unit_cell_text.strip().split('\n')
-    print(primitive_unit_cell_text)
-
-    star_atom_list = []
-    star_atom = []
-    star_atom_mass = []
-    for line in lines:
-        if '*' in line:
-            # print(f"Atom with * symbol found at line: {line}")
-            parts = line.split()
-            atom_symbol = parts[1]
-            atom_mass = float(parts[5])
-            star_atom.append(atom_symbol)
-            star_atom_mass.append(atom_mass)
-            star_pattern = r'\*(\d+)'
-            star_matches = re.findall(star_pattern, line)
-            for match in star_matches:
-                atom_number = int(match)
-                star_atom_list.append(atom_number)
-                # print(f"Found * symbol with Atom Number: {atom_number}")
-    return star_atom_list, star_atom, star_atom_mass 
+    reduction = reduce_abacus_atoms(f_stru, symprec=symm_tol)
+    data = stru_analyzer(str(f_stru))
+    masses = dict(zip(data[2], data[8]))
+    indices = list(reduction.representatives)
+    symbols = [reduction.symbols[i - 1] for i in indices]
+    write_reduction_report("reduced_atom.out", reduction)
+    return indices, symbols, [float(masses[symbol]) for symbol in symbols]
 
 
 # Function to calculate Z values
@@ -1420,20 +1333,10 @@ def calculate_dipole_moment(origin, dx, dy, dz, a1, a2, a3,
 
 
 def deal_polar_2d(scf_dir='.'):
-    # 在传入的 scf_dir 目录中查找 SPIN1_CHG*.cube 文件
-    if scf_dir == '.':
-        search_pattern = f'{scf_dir}/OUT.*/SPIN1_CHG*.cube'
-    else:
-        search_pattern = f'{scf_dir}/SPIN1_CHG*.cube'
+    from .polarization_2d import find_charge_cube
 
-    files = glob.glob(search_pattern)
-
-    if files:
-        filename = files[0]  # 选择第一个找到的文件
-        print(f"使用文件: {filename}")
-    else:
-        print("没有找到 SPIN1_CHG.cube 或 SPIN1_CHG1.cube 文件")
-        return
+    filename = find_charge_cube(scf_dir)
+    print(f"Using charge density: {filename}")
 
     start_time = time.time()  # 记录开始时间
     origin, dx, dy, dz, a1, a2, a3, volume_element, charge_density, nx, ny, nz, atom_count, lines = read_cube_file(filename, zero_tolerance)  # 读取 CUBE 文件数据
@@ -1730,7 +1633,7 @@ def _infer_displacement_angstrom(default=0.01):
 
 def main(
     f_stru="STRU",
-    symm_tol=1e-3,
+    symm_tol=DEFAULT_SYMPREC,
     dimension=3,
     nscf_calculator="pyatb",
     method="central",
@@ -1959,7 +1862,7 @@ def main(
 
             # 根据 entries（来自前面循环）判定是否 reduced-only：entries 的编号集合 == primitive 段星标集合
             computed_indices = sorted({e['idx'] for e in entries})
-            reduced_prim     = _parse_starred_reduced_primitive("reduced_atom.out")
+            reduced_prim = list(zip(star_atom_list, star_atom))
             prim_star_idx    = sorted({idx for idx, _sym in reduced_prim})
 
             reduced_only = (computed_indices and prim_star_idx and set(computed_indices) == set(prim_star_idx))
@@ -2220,7 +2123,7 @@ def main(
 
             # 根据 entries（来自前面循环）判定是否 reduced-only：entries 的编号集合 == primitive 段星标集合
             computed_indices = sorted({e['idx'] for e in entries})
-            reduced_prim     = _parse_starred_reduced_primitive("reduced_atom.out")
+            reduced_prim = list(zip(star_atom_list, star_atom))
             prim_star_idx    = sorted({idx for idx, _sym in reduced_prim})
 
             reduced_only = (computed_indices and prim_star_idx and set(computed_indices) == set(prim_star_idx))
@@ -2499,7 +2402,7 @@ def main(
             symm_src = "BEC.dat"
 
             computed_indices = sorted({e['idx'] for e in entries})
-            reduced_prim     = _parse_starred_reduced_primitive("reduced_atom.out")
+            reduced_prim = list(zip(star_atom_list, star_atom))
             prim_star_idx    = sorted({idx for idx, _sym in reduced_prim})
             reduced_only     = (computed_indices and prim_star_idx and set(computed_indices) == set(prim_star_idx))
 

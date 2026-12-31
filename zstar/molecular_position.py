@@ -169,8 +169,15 @@ def molecular_position_dipole(hamiltonian, overlap, position, ionic_positions,
 def validate_abacus_gamma_point(output: Path) -> Path:
     """Require an explicitly recorded single Gamma point; return its source."""
     kpt = output / 'KPT.info'
-    occupation_path = output / 'istate.info'
-    if kpt.is_file():
+    from .abacus_compat import occupation_file
+    occupation_path = occupation_file(output)
+    if occupation_path.name == 'eig_occ.txt':
+        text = occupation_path.read_text(encoding='utf-8')
+        points = re.findall(r'(?mi)spin=1\s+k-point=1/1\s+Cartesian=\s*([^()\n]+)', text)
+        if len(points) != 1:
+            raise ValueError('A single explicit Gamma point is required in eig_occ.txt')
+        tokens, source = points[0].split(), occupation_path
+    elif kpt.is_file():
         text = kpt.read_text(encoding='utf-8')
         count = re.search(r'nkstot\s+now\s*=\s*(\d+)', text, re.I)
         point = re.search(r'KPOINTS\s+DIRECT_X\s+DIRECT_Y\s+DIRECT_Z\s+WEIGHT\s*\n\s*1\s+([^\n]+)', text, re.I)
@@ -182,7 +189,7 @@ def validate_abacus_gamma_point(output: Path) -> Path:
         text = occupation_path.read_text(encoding='utf-8')
         points = re.findall(r'(?mi)^.*Kpoint\s*=\s*(\d+)\s*\(([^)]+)\)', text)
         if len(points) != 1 or points[0][0] != '1':
-            raise ValueError('A single explicit Gamma point is required in istate.info')
+            raise ValueError('A single explicit Gamma point is required in the ABACUS occupation file')
         tokens = points[0][1].split()
         source = occupation_path
     try:
@@ -267,7 +274,8 @@ def extract_abacus_position_dipole(stage, *, min_gap_eV: float = 0.01) -> dict:
     if float(params.get('nelec_delta', '0')) != 0 or 'nelec' in params:
         raise ValueError('Charged or explicitly overridden electron counts are unsupported')
 
-    occupation_path = output / 'istate.info'
+    from .abacus_compat import occupation_file
+    occupation_path = occupation_file(output)
     kpoint_source = validate_abacus_gamma_point(output)
     occupation = parse_abacus_occupation_gap(occupation_path, insulating_threshold_eV=min_gap_eV)
     if occupation is None or not occupation['insulating'] or occupation['kpoint_count'] != 1:
@@ -311,9 +319,9 @@ def extract_abacus_position_dipole(stage, *, min_gap_eV: float = 0.01) -> dict:
                      for label, name in zip(labels, orbitals)}
     valences = {label: _upf_z_valence(path) for label, path in pseudo_paths.items()}
     charges = [valences[label] for label in atoms.symbols]
-    paths = [output / 'data-HR-sparse_SPIN0.csr', output / 'data-SR-sparse_SPIN0.csr',
-             output / 'data-rR-sparse.csr']
-    sources = [*paths, root / 'STRU', input_path, log, kpoint_source, occupation_path, pyatb,
+    from .abacus_compat import pyatb_matrices, matrix_sources
+    paths = pyatb_matrices(output)
+    sources = [*matrix_sources(output), *paths, root / 'STRU', input_path, log, kpoint_source, occupation_path, pyatb,
                *pseudo_paths.values(), *orbital_paths.values()]
     hashes = {str(path): sha256_file(path) for path in sources}
     result = molecular_position_dipole(
@@ -408,7 +416,7 @@ def diagnose_position_apt(root, manifest, *, absolute_sum_tolerance_e: float,
         raise ValueError('Position APT diagnostics are restricted to 0D')
     atoms = read_structure(root / '0.no-move' / 'STRU')
     operations = symmetry_operations(make_phonopy(atoms, symprec=manifest['symprec_A']),
-                                     dimension=0)
+                                     dimension=0, expected_fingerprint=manifest.get('operation_fingerprint'))
     changes, provenance = experimental_position_responses(root, manifest)
     if len(changes) != len(manifest['stages']):
         raise ValueError('Incomplete molecular dipole displacement series')

@@ -11,6 +11,11 @@
 @page {
   size: A4;
   margin: 17mm 16mm 19mm;
+  @bottom-center {
+    content: counter(page) " / " counter(pages);
+    font: 9pt "Segoe UI", Arial, sans-serif;
+    color: #5b6875;
+  }
 }
 
 * {
@@ -218,6 +223,18 @@ strong {
 }
 
 @media print {
+  /* Keep the command map together in both manuals. */
+  h2 + table {
+    break-inside: avoid-page;
+  }
+
+  .potential-figure {
+    display: block;
+    max-height: 151mm;
+    width: auto;
+    margin: 0 auto;
+  }
+
   a {
     color: #174f78;
   }

@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 from typing import Callable, Sequence
 
+from .symmetry_policy import DEFAULT_SYMPREC
 from .configuration import (
     config_report,
     initialize_config,
@@ -163,6 +164,8 @@ def _run_bec(arguments: Sequence[str], legacy: LegacyRunner) -> None:
             raise SystemExit(f"Unsupported BEC calculator: {calculator}")
         from .shared_abacus import MANIFEST, load_manifest
         shared_options = {}
+        if calculator == "abacus":
+            shared_options["symprec_A"] = float(_option(clean, "--symmprec", "--tol", default=DEFAULT_SYMPREC))
         if calculator == 'vasp' and (Path(manifest_root) / 'vasp_bec_manifest.json').is_file():
             native_data = json.loads((Path(manifest_root) / 'vasp_bec_manifest.json').read_text())
             shared_options = {'method': native_data['method'], 'gamma_phonons': native_data.get('phonons', False),
@@ -173,6 +176,7 @@ def _run_bec(arguments: Sequence[str], legacy: LegacyRunner) -> None:
             shared_options = {
                 'method': shared_data['method'],
                 'ensemble': 'phonopy',
+                'symprec_A': shared_data['symprec_A'],
                 'gamma_phonons': True,
                 'displacement_angstrom': shared_data['nominal_distance_A'],
             }
@@ -282,6 +286,8 @@ def _run_bec(arguments: Sequence[str], legacy: LegacyRunner) -> None:
             clean.extend(["--dimensionality", str(dimensionality)])
         if action == "post":
             clean = _drop_options(clean, "--root")
+            if "symprec_A" in saved_options and not _has_option(clean, "--symmprec", "--tol"):
+                clean.extend(["--symmprec", str(saved_options["symprec_A"])])
             if not _has_option(clean, "--dim", "--dimensionality"):
                 clean.extend(["--dim", str(dimensionality)])
             if not _has_option(clean, "--method"):
@@ -352,7 +358,7 @@ def _run_piezo(arguments: Sequence[str], legacy: LegacyRunner) -> None:
         parser.add_argument("--amplitude", type=float, default=5.0e-3)
         parser.add_argument("--profile", choices=("production", "verification"), default="production")
         parser.add_argument("--method", choices=("central", "forward"), default="central")
-        parser.add_argument("--symprec", type=float, default=1.0e-3)
+        parser.add_argument("--symprec", type=float, default=DEFAULT_SYMPREC)
         parser.add_argument("--force-thr-ev", type=float, default=None)
         parser.add_argument("--scf-thr", type=float, default=None)
         parser.add_argument("--relax-nmax", type=int, default=100)
@@ -704,7 +710,7 @@ def _run_phonon(arguments: Sequence[str], legacy: LegacyRunner) -> None:
 
         parser = argparse.ArgumentParser(prog="zstar phonon spectrum")
         parser.add_argument("--root", default=".")
-        parser.add_argument("--calculator", "--calc", default="abacus")
+        parser.add_argument("--calculator", "--calc", default=None)
         parser.add_argument("--born", default=None)
         parser.add_argument("--npoints", type=int, default=101)
         parser.add_argument("--mesh", nargs=3, type=int, default=[20, 20, 20])
@@ -729,9 +735,14 @@ def _run_phonon(arguments: Sequence[str], legacy: LegacyRunner) -> None:
             help="Omit the first disconnected trailing path branch.",
         )
         args = parser.parse_args(rest)
+        calculator = args.calculator
+        if not calculator and manifest_path(root_path, "phonon").is_file():
+            calculator = read_manifest("phonon", root_path)["calculator"]
+        if not calculator and (root_path / "phonon_spectrum.json").is_file():
+            calculator = json.loads((root_path / "phonon_spectrum.json").read_text(encoding="utf-8")).get("calculator")
         result = run_phonon_spectrum(
             args.root,
-            calculator=args.calculator,
+            calculator=calculator or "abacus",
             born=args.born,
             npoints=args.npoints,
             mesh=args.mesh,
@@ -826,7 +837,7 @@ def _run_phonon(arguments: Sequence[str], legacy: LegacyRunner) -> None:
             parser.add_argument("--physical-dim", type=int, default=3)
             parser.add_argument("--periodic-axes", default=None)
             parser.add_argument("--minimum-length", type=float, default=10.0)
-            parser.add_argument("--symmprec", "--tol", type=float, default=1.0e-3)
+            parser.add_argument("--symmprec", "--tol", type=float, default=DEFAULT_SYMPREC)
             parser.add_argument("--calculator", "--calc", default="abacus")
             args = parser.parse_args(rest)
             metadata = prepare_phonon_spectrum(
@@ -839,6 +850,12 @@ def _run_phonon(arguments: Sequence[str], legacy: LegacyRunner) -> None:
                 minimum_length=args.minimum_length,
                 symm_tol=args.symmprec,
                 calculator=args.calculator,
+            )
+            write_manifest(
+                "phonon", root=root_path, calculator=args.calculator.lower(),
+                dimensionality=args.physical_dim,
+                options={"supercell": " ".join(map(str, metadata["supercell"])),
+                         "symprec_A": args.symmprec, "structure": args.stru},
             )
             print(
                 f"[SPECTRUM] supercell={' '.join(str(item) for item in metadata['supercell'])}; "
@@ -860,6 +877,11 @@ def _run_phonon(arguments: Sequence[str], legacy: LegacyRunner) -> None:
             legacy(["ph", *clean])
         finally:
             os.chdir(previous)
+        from .shared_abacus import MANIFEST, load_manifest
+        if (root_path / MANIFEST).is_file():
+            symprec_A = load_manifest(root_path)["symprec_A"]
+        else:
+            symprec_A = float(_option(clean, "--symmprec", "--tol", default=DEFAULT_SYMPREC))
         write_manifest(
             "phonon",
             root=root_path,
@@ -867,6 +889,7 @@ def _run_phonon(arguments: Sequence[str], legacy: LegacyRunner) -> None:
             dimensionality=physical_dim,
             options={
                 "supercell": str(_option(clean, "--dim", default="1 1 1")),
+                "symprec_A": symprec_A,
                 "structure": str(_option(clean, "--stru", default="STRU")),
             },
         )
@@ -888,6 +911,8 @@ def _run_phonon(arguments: Sequence[str], legacy: LegacyRunner) -> None:
                 clean.extend(["--physical-dim", str(physical_dim)])
             if not _has_option(clean, "--stru") and saved_options.get("structure"):
                 clean.extend(["--stru", str(saved_options["structure"])])
+            if "symprec_A" in saved_options and not _has_option(clean, "--symmprec", "--tol"):
+                clean.extend(["--symmprec", str(saved_options["symprec_A"])])
             legacy(["postph", *clean])
         else:
             clean = _drop_options(clean, "--physical-dim")

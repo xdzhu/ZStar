@@ -129,6 +129,20 @@ zstar bec post --root .
 `zstar bec stat --json` 可收集最后步骤和日志路径。Γ 点模式报告和介电结果缺失的
 定位方法见[工作流日志与故障定位](workflow_diagnostics.zh-CN.md)。
 
+新任务默认使用 `1e-3 Å` 识别空间群。共享 Γ 响应、独立 Phonopy 声子、
+Wyckoff 和 Born 重建使用相同的长度单位。独立 Phonopy 的 ABACUS 接口读入 Bohr，
+ZStar 会把容差换算为约 `0.001889726 Bohr`。旧任务后处理优先沿用准备时保存的容差。
+Phonopy 4 将位移生成和取力拆到 `phonopy-init`，ZStar 会按版本选择命令。
+请确保 `phonopy`、4.x 的 `phonopy-init` 和 ZStar 来自同一环境。
+独立声子显式保留输入晶胞作为 Γ 点本征矢的参考晶胞，NAC 仍须通过 `--nac` 启用。
+
+`bec pre` 和 `bec job` 在提交前分别列出位移数、参考态数和总构型数。
+例如 `Expected displacements: 4 | reference structures: 1 | total structures: 5`
+表示共享流程需要 5 个结构的计算。独立 `phonon pre` 和 `phonon job` 单独统计位移。
+`spectra job` 会标明共享的 BEC 位移集，复用这些构型时不额外生成一套声子位移。
+计划数包含已经完成的构型。续算时按完成状态跳过已有结果。
+如需用新判据重新准备旧算例，请另用干净目录并保留原始结果。
+
 `zstar bec pre` 默认使用 ABACUS + PYATB 和 Phonopy 对称性适配的
 Unified BEC/Gamma 声子位移，自动选择所需正负位移。计算器和 `--pyatb` 开关仍可
 省略；切换后端时才指定 `--calculator cp2k`、`vasp` 或 `qe`。

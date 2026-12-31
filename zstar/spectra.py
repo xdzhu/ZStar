@@ -1711,6 +1711,9 @@ def prepare_raman_displacements(
         "amplitude_A_sqrt_amu": float(amplitude),
         "modes": entries,
     }
+    from .symmetry_policy import displacement_plan
+
+    displacement_plan(2 * len(entries))
     manifest_path = output / "raman_manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest

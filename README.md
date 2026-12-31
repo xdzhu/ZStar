@@ -46,6 +46,9 @@ requiring pymatgen. The examples are on GitHub, not in the PyPI wheel.
 Install [ABACUS](https://github.com/deepmodeling/abacus-develop)
 ([LTSv3.10.0 recommended](https://github.com/deepmodeling/abacus-develop/releases/tag/LTSv3.10.0))
 and [PYATB](https://github.com/pyatb/pyatb). Phonopy is installed with ZStar.
+The nonmagnetic LCAO text matrix workflow has been tested with 3.10.0 LTS,
+3.10.1 LTS and develop 3.11.0-beta16. See [workflow diagnostics](docs/workflow_diagnostics.md)
+for output filenames and the FFT linkage used with 3.10.1.
 Follow the [configuration guide](docs/cli_reference.md#calculator-configuration)
 to set executable paths and MPI/OMP, then check:
 
@@ -70,6 +73,10 @@ zstar bec run
 zstar bec stat
 zstar bec post
 ```
+
+Check the `[PLAN]` line before submitting. At the default space-group tolerance
+of 0.001 Å, this SiC cell requires two displacements and one reference. The
+count includes any stages already completed.
 
 `pre` prepares the reference and symmetry-adapted displacements; `run` checks
 the reference band gap and executes the calculations; `post` jointly

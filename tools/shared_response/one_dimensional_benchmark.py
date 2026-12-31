@@ -12,6 +12,7 @@ import sys
 
 import one_dimensional_cases as production
 import separate_force_benchmark as force
+from zstar.symmetry_policy import DEFAULT_SYMPREC
 from zstar.shared_abacus import prepare_shared_abacus
 
 SOURCE = Path('/home/zhuxd/abacus/agent-runs/20260905-one-dimensional')
@@ -34,7 +35,7 @@ def prepare(case):
     seed = destination / 'seed'
     shutil.copytree(SOURCE / case / 'response-seed', seed)
     manifest = prepare_shared_abacus(seed / 'STRU', root=destination / 'cartesian',
-        scf_input=seed / 'INPUT', dimension=1, symprec=1e-5,
+        scf_input=seed / 'INPUT', dimension=1, symprec=DEFAULT_SYMPREC,
         method='central', displacement_scheme='cartesian-control')
     old = json.loads((SOURCE / case / 'unified/shared_response.json').read_text())
     save(destination / 'plan.json', {

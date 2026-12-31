@@ -27,6 +27,7 @@ from .pyatb_compat import (
 )
 from .configuration import normalize_execution_system
 from .progress import progress
+from .symmetry_policy import displacement_plan
 
 
 _ATOM_DIR_RE = re.compile(r"^(\d+)\.([^.]+)$")
@@ -217,7 +218,8 @@ def _contains_completion_marker(path: Path) -> bool:
             handle.seek(0)
             for raw_line in handle:
                 normalized_line = b" ".join(raw_line.lower().split())
-                if b"charge density convergence is achieved" in normalized_line:
+                if (b"charge density convergence is achieved" in normalized_line
+                        or b"#scf is converged#" in normalized_line):
                     return True
     except OSError:
         return False
@@ -251,9 +253,8 @@ def molecular_position_source_available(stage_dir: str | Path) -> bool:
     log = _find_scf_log(stage)
     if log is None or not (stage / 'pyatb' / 'Input').is_file():
         return False
-    return all((log.parent / filename).is_file() and (log.parent / filename).stat().st_size > 0
-               for filename in ('data-HR-sparse_SPIN0.csr', 'data-SR-sparse_SPIN0.csr',
-                                'data-rR-sparse.csr'))
+    from .abacus_compat import matrix_sources
+    return all(p.is_file() and p.stat().st_size > 0 for p in matrix_sources(log.parent))
 
 
 def band_is_complete(stage_dir: str | Path) -> bool:
@@ -271,7 +272,8 @@ def _read_abacus_mesh_gap(
 ) -> dict:
     stage = Path(stage_dir)
     log = _find_scf_log(stage)
-    source = log.parent / "istate.info" if log is not None else None
+    from .abacus_compat import occupation_file
+    source = occupation_file(log.parent) if log is not None else None
     record = (
         parse_abacus_occupation_gap(
             source,
@@ -338,16 +340,9 @@ def _run_displaced_mesh_gate(
 
 
 def _reference_charge_files(reference_dir: Path) -> list[Path]:
-    output_dirs = sorted(reference_dir.glob("OUT.*"))
-    files: list[Path] = []
-    for output_dir in output_dirs:
-        for pattern in ("SPIN*_CHG.cube", "*-CHARGE-DENSITY.restart"):
-            files.extend(
-                path
-                for path in output_dir.glob(pattern)
-                if path.is_file() and path.stat().st_size > 0
-            )
-    return sorted(files)
+    from .abacus_compat import charge_files
+
+    return charge_files(reference_dir)
 
 
 def _abacus_output_dir(stage_dir: Path) -> tuple[Path, str]:
@@ -487,14 +482,26 @@ def _prepare_abacus_input(
         text = _set_abacus_parameter(text, "init_chg", "file")
     charge_output = "1 10" if int(dimensionality) in (0, 1, 2) else "1"
     text = _set_abacus_parameter(text, "out_chg", charge_output)
-    text = _set_abacus_parameter(text, "out_mat_hs2", "1")
-    text = _set_abacus_parameter(text, "out_mat_r", "1")
+    from .abacus_compat import matrix_input
+    text = matrix_input(text)
     destination.write_bytes(text.replace("\r\n", "\n").encode("utf-8"))
+
+
+def _pyatb_paths(parts, stage_dir, output):
+    if stage_dir is not None:
+        from .abacus_compat import pyatb_source
+        source = pyatb_source(stage_dir)
+        if source != stage_dir.resolve():
+            parts.extend(["--input", shlex.quote(str(source))])
+            output = str((stage_dir / (output or "pyatb")).resolve())
+    if output:
+        parts.extend(["--output", shlex.quote(output)])
 
 
 def _pyatb_input_command(
     executable: str,
     *,
+    stage_dir: Optional[Path] = None,
     reference: bool,
     dimensionality: int,
     mp_density: float,
@@ -515,14 +522,14 @@ def _pyatb_input_command(
         parts.extend(
             ["--optical", "--orange", "0.0", f"{legacy_omega_max:g}"]
         )
-    if output:
-        parts.extend(["--output", shlex.quote(output)])
+    _pyatb_paths(parts, stage_dir, output)
     return " ".join(parts)
 
 
 def _pyatb_band_input_command(
     executable: str,
     *,
+    stage_dir: Optional[Path] = None,
     gap_mode: str,
     dimensionality: int,
     mp_density: float,
@@ -538,7 +545,7 @@ def _pyatb_band_input_command(
         parts.extend(["--dim", shlex.quote("0 0 1")])
     elif int(dimensionality) == 2:
         parts.extend(["--dim", "2"])
-    parts.extend(["--output", shlex.quote(output)])
+    _pyatb_paths(parts, stage_dir, output)
     return " ".join(parts)
 
 
@@ -550,6 +557,15 @@ def prepare_pyatb_assets(stage_dir: str | Path, pyatb_dir: str | Path) -> list[P
     stru = stage / "STRU"
     if not stru.is_file() or not destination.is_dir():
         return []
+
+    from .abacus_compat import adapt_pyatb_input
+    log = _find_scf_log(stage)
+    if log is None:
+        relax_logs = list(stage.glob("OUT.*/running_relax.log")) + list(stage.glob("OUT.*/running_cell-relax.log"))
+        if len(relax_logs) == 1:
+            log = relax_logs[0]
+    if log is not None:
+        adapt_pyatb_input(log.parent, destination / "Input")
 
     section_names = {
         "ATOMIC_SPECIES",
@@ -648,6 +664,7 @@ def _run_insulation_gate(
             _run_shell(
                 _pyatb_band_input_command(
                     pyatb_input,
+                    stage_dir=None if dry_run else reference_dir,
                     gap_mode=gap_mode,
                     dimensionality=dimensionality,
                     mp_density=mp_density,
@@ -748,6 +765,7 @@ def run_serial_workflow(
 
     root_path = Path(root).resolve()
     stages = discover_stages(root_path)
+    displacement_plan(len(stages) - 1, 1)
     from .shared_abacus import MANIFEST, load_manifest, read_forces
     shared = (root_path / MANIFEST).is_file()
     if shared:
@@ -779,6 +797,7 @@ def run_serial_workflow(
         symmetry_operations(
             make_phonopy(read_structure(reference_dir / "STRU"), symprec=manifest["symprec_A"]),
             dimension=dimensionality, diagnostics_path=store.state_dir / "symmetry.json",
+            expected_fingerprint=manifest.get("operation_fingerprint"),
         )
         store.event("workflow", "symmetry-pass", report=str(store.state_dir / "symmetry.json"))
     else:
@@ -908,7 +927,7 @@ def run_serial_workflow(
                 pyatb_input_path = pyatb_dir / "Input"
                 if not pyatb_input_path.is_file():
                     _run_shell(
-                        _pyatb_input_command(pyatb_input, reference=True, dimensionality=0,
+                        _pyatb_input_command(pyatb_input, stage_dir=None if dry_run else stage.path, reference=True, dimensionality=0,
                                              mp_density=mp_density, legacy_omega_max=legacy_omega_max,
                                              polarization=False),
                         cwd=stage.path, env=env, log_path=log_path, dry_run=dry_run,
@@ -954,7 +973,7 @@ def run_serial_workflow(
                 pyatb_input_path = pyatb_dir / "Input"
                 if not pyatb_input_path.is_file():
                     command = _pyatb_input_command(
-                        pyatb_input,
+                        pyatb_input, stage_dir=None if dry_run else stage.path,
                         reference=need_dielectric,
                         dimensionality=dimensionality,
                         mp_density=mp_density,
@@ -1076,6 +1095,7 @@ def run_raman_workflow(
     root = Path(raman_dir).resolve()
     reference = Path(reference_dir).resolve()
     stages = discover_raman_stages(root)
+    displacement_plan(len(stages))
     manifest_path = root / "raman_manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["reference_dir"] = str(reference)
@@ -1226,7 +1246,7 @@ def run_raman_workflow(
                 if not input_path.is_file():
                     _run_shell(
                         _pyatb_input_command(
-                            pyatb_input,
+                            pyatb_input, stage_dir=None if dry_run else stage.path,
                             reference=True,
                             dimensionality=dimensionality,
                             mp_density=mp_density,
@@ -1276,7 +1296,7 @@ def run_raman_workflow(
                 if not polar_input.is_file():
                     _run_shell(
                         _pyatb_input_command(
-                            pyatb_input,
+                            pyatb_input, stage_dir=None if dry_run else stage.path,
                             reference=False,
                             dimensionality=dimensionality,
                             mp_density=mp_density,
@@ -1473,7 +1493,7 @@ def write_workflow_manifest(root: str | Path = ".") -> Path:
         "created_at": _utc_now(),
         "execution": "serial",
         "charge_reference": (
-            "0.no-move/OUT.*/SPIN*_CHG.cube or "
+            "0.no-move/OUT.*/SPIN*_CHG.cube, chg.cube, chgs*.cube or "
             "0.no-move/OUT.*/*-CHARGE-DENSITY.restart"
         ),
         "insulation_gate": ("0.no-move explicit Gamma SCF occupations; displaced-stage SCF "
@@ -1530,6 +1550,8 @@ def generate_backend_script(
     if int(nodes) < 1 or int(tasks) < 1 or int(cpus_per_task) < 1:
         raise ValueError("nodes, tasks, and cpus_per_task must be positive")
     root_path = Path(root).resolve()
+    if (root_path / "0.no-move").is_dir():
+        displacement_plan(len(discover_stages(root_path)) - 1, 1)
     if output is None:
         suffix = {"shell": "sh", "slurm": "slurm", "torque": "pbs"}[backend_key]
         output_path = root_path / f"run_zstar_born.{suffix}"

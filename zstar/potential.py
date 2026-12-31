@@ -180,15 +180,18 @@ def resolve_cube_path(cube: Optional[str | Path]) -> Path:
         return path
 
     cwd = Path.cwd()
-    direct = cwd / "ElecStaticPot.cube"
-    if direct.is_file():
-        return direct.resolve()
-    for child in sorted(cwd.iterdir()):
-        if child.is_dir() and child.name.startswith("OUT."):
-            candidate = child / "ElecStaticPot.cube"
-            if candidate.is_file():
-                return candidate.resolve()
-    raise FileNotFoundError("Could not find ElecStaticPot.cube in the current directory or OUT.* directories.")
+    names = ("ElecStaticPot.cube", "potes.cube", "pot_es.cube")
+    from .abacus_compat import select_stage_files
+
+    candidates = select_stage_files(cwd, [
+        directory / name for directory in (cwd, *cwd.glob("OUT.*"))
+        for name in names if (directory / name).is_file()
+    ])
+    if len(candidates) > 1:
+        raise ValueError(f"Multiple electrostatic potential files in {cwd}. Specify --cube.")
+    if candidates:
+        return candidates[0].resolve()
+    raise FileNotFoundError("No ABACUS electrostatic potential cube in the current directory or OUT.*.")
 
 
 def read_cube(
@@ -1584,7 +1587,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         prog="zstar potential",
         description="Analyze ABACUS electrostatic-potential cube files.",
     )
-    parser.add_argument("--cube", default=None, help="Path to ElecStaticPot.cube. Auto-detects by default.")
+    parser.add_argument("--cube", default=None, help="ABACUS electrostatic potential cube. Auto-detects LTS and develop names.")
     parser.add_argument("--outdir", default=None, help="Output directory. Defaults to the cube directory.")
     parser.add_argument("--prefix", default="ElecStaticPot", help="Output filename prefix.")
     parser.add_argument("--axis", action="append", choices=list(AXES), help="Axis for plane-averaged 1D profile.")

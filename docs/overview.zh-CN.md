@@ -44,6 +44,8 @@ pip install .
 另行安装 [ABACUS](https://github.com/deepmodeling/abacus-develop)
 （推荐 [LTSv3.10.0](https://github.com/deepmodeling/abacus-develop/releases/tag/LTSv3.10.0)）
 和 [PYATB](https://github.com/pyatb/pyatb)；Phonopy 会随 ZStar 安装。
+非磁性 LCAO 文本矩阵流程已在 3.10.0 LTS、3.10.1 LTS 和 develop 3.11.0-beta16 验证。
+不同版本的文件名及 3.10.1 的 FFT 链接说明见[工作流诊断](workflow_diagnostics.zh-CN.md)。
 按照[配置教程](cli_reference.zh-CN.md#计算软件路径配置)设置可执行文件路径与 MPI/OMP，然后检查：
 
 ```bash
@@ -67,6 +69,9 @@ zstar bec run
 zstar bec stat
 zstar bec post
 ```
+
+提交前先看 `[PLAN]`。按默认空间群识别容差 0.001 Å，这个 SiC 原胞需要
+2 个位移和 1 个参考态。续算时，计划数包含已经完成的构型。
 
 高通量任务可参考[工作流日志与故障定位](workflow_diagnostics.zh-CN.md)：
 实时程序日志、`zstar bec stat --json`，以及绝缘性、对称性和 Γ 点模式检查。

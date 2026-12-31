@@ -268,18 +268,8 @@ def _parse_energy(text: str) -> float | None:
 def _relaxed_structure_path(stage: Path, log: Path) -> Path | None:
     """Locate the unique fixed-cell relaxation structure emitted by ABACUS."""
 
-    candidates: list[Path] = []
-    for candidate in (log.parent / "STRU_ION_D", stage / "STRU_ION_D"):
-        if candidate.is_file():
-            candidates.append(candidate)
-    candidates.extend(sorted(stage.glob("OUT.*/STRU_ION_D")))
-    candidates = list(dict.fromkeys(candidate.resolve() for candidate in candidates))
-    if len(candidates) > 1:
-        raise ValueError(
-            "Expected at most one ABACUS relaxed structure STRU_ION_D in "
-            f"{stage}; found {len(candidates)}"
-        )
-    return candidates[0] if candidates else None
+    from ..abacus_compat import final_structure
+    return final_structure(stage)
 
 
 def _input_structure_path(stage: Path) -> Path:
@@ -336,7 +326,7 @@ def collect_abacus_stage(stage: str | Path, *, natoms: int | None = None) -> dic
     directory = Path(stage).resolve()
     log = _single_log(directory)
     text = log.read_text(encoding="utf-8", errors="replace")
-    charge_converged = "charge density convergence is achieved" in text
+    charge_converged = "charge density convergence is achieved" in text or "#SCF IS CONVERGED#" in text
     ionic_converged = bool(re.search(r"relaxation is converged", text, flags=re.IGNORECASE))
     is_relax_log = "relax" in log.name.lower()
     if is_relax_log and not ionic_converged:
@@ -682,7 +672,7 @@ def collect_abacus_strain_response(
             relaxed_path = record.get("relaxed_structure_path")
             if relaxed is None or not relaxed_path:
                 raise ValueError(
-                    f"relaxed-ion stage {name} is missing OUT.*/STRU_ION_D; "
+                    f"relaxed-ion stage {name} is missing OUT.*/STRU_ION_D or STRU_FINAL; "
                     "complete the ionic relaxation before collecting internal strain"
                 )
             if not np.allclose(relaxed.cell, initial.cell, atol=1.0e-8, rtol=0.0):

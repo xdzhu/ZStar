@@ -117,14 +117,14 @@ def test_canonical_status_json_is_parseable(tmp_path, capsys):
 
 @pytest.mark.parametrize("distorted", [False, True])
 def test_symmetry_report_records_metric_and_actionable_failure(tmp_path, distorted, capsys):
-    cell = np.diag([4.0, 4.001 if distorted else 4.0, 4.0])
+    cell = np.diag([4.0, 4.1 if distorted else 4.0, 4.0])
     atoms = PhonopyAtoms(symbols=["Si"], cell=cell, scaled_positions=[[0, 0, 0]])
     rotation = np.array([[0, 1, 0], [1, 0, 0], [0, 0, 1]])
     phonon = SimpleNamespace(supercell=atoms, symmetry=SimpleNamespace(
         tolerance=1e-3, symmetry_operations={"rotations": [rotation], "translations": [[0, 0, 0]]}))
     path = tmp_path / "symmetry.json"
     if distorted:
-        with pytest.raises(ValueError, match=r"stricter --symmprec .*0.0001"):
+        with pytest.raises(ValueError, match="Incompatible lattice metric"):
             symmetry_operations(phonon, diagnostics_path=path)
     else:
         assert len(symmetry_operations(phonon, diagnostics_path=path)) == 1

@@ -17,6 +17,7 @@ from .configuration import (
     resolve_parallelism,
 )
 from .job_headers import compose_job_script, torque_ppn
+from .symmetry_policy import displacement_plan
 from .project_manifest import manifest_path, read_manifest, write_manifest
 
 
@@ -283,6 +284,16 @@ def run_spectra_cli(arguments: Sequence[str], legacy: LegacyRunner) -> None:
         raise ValueError('Legacy mode-displacement molecular IR is disabled because its Berry dipole '
                          'is unverified. Use a Unified 0D response for IR, or prepare a Raman-only workflow.')
     if action == "job":
+        if calculator == "abacus" and options.get("method") == "unified":
+            from .unified_spectra import source
+            _, prepared, _ = source(root)
+            displacement_plan(len(prepared["stages"]), 1, shared=True)
+        elif calculator == "abacus" and (Path(root) / "raman_manifest.json").is_file():
+            from .workflow import discover_raman_stages
+            displacement_plan(len(discover_raman_stages(root)))
+        elif calculator == "vasp" and (Path(root) / "spectra_manifest.json").is_file():
+            prepared = json.loads((Path(root) / "spectra_manifest.json").read_text(encoding="utf-8"))
+            displacement_plan(len(prepared["stages"]) - 1, 1)
         system = str(_option(rest, "--system", "--backend", default="shell"))
         output = _option(rest, "--output")
         tasks, threads = resolve_parallelism(root, tasks=_option(rest, '--tasks'),

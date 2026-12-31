@@ -12,6 +12,8 @@ import numpy as np
 from phonopy.interface.abacus import read_abacus, write_abacus
 import spglib
 
+from zstar.symmetry_policy import DEFAULT_SYMPREC, phonopy_symprec
+
 
 def prepare(source: Path, output: Path) -> dict:
     atoms, pps, orbitals, abfs = read_abacus(source / "STRU")
@@ -39,7 +41,7 @@ def prepare(source: Path, output: Path) -> dict:
     reference.scaled_positions = q
     def symmetry(cell):
         data = spglib.get_symmetry_dataset(
-            (cell.cell, cell.scaled_positions, cell.numbers), symprec=1e-4
+            (cell.cell, cell.scaled_positions, cell.numbers), symprec=phonopy_symprec(DEFAULT_SYMPREC, "abacus")
         )
         return {"international": data.international, "number": int(data.number),
                 "pointgroup": data.pointgroup, "operations": len(data.rotations)}

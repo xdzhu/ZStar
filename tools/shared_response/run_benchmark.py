@@ -14,6 +14,7 @@ import time
 import numpy as np
 import spglib
 
+from zstar.symmetry_policy import DEFAULT_SYMPREC
 from zstar import workflow
 from zstar.shared_abacus import prepare_shared_abacus, collect_shared_abacus
 from zstar.shared_response import DEFAULT_DISTANCE, read_structure
@@ -39,10 +40,10 @@ def run(case, scheme):
     output.mkdir(parents=True, exist_ok=True)
     if not (output / 'shared_response.json').exists():
         atoms = read_structure(structure)
-        dataset = spglib.get_symmetry_dataset(atoms.totuple(), symprec=1e-5)
+        dataset = spglib.get_symmetry_dataset(atoms.totuple(), symprec=DEFAULT_SYMPREC)
         provenance = {'source': str(source), 'structure': str(structure),
                       'structure_sha256': hashlib.sha256(structure.read_bytes()).hexdigest(),
-                      'space_group': dataset.international, 'symprec_A': 1e-5,
+                      'space_group': dataset.international, 'symprec_A': DEFAULT_SYMPREC,
                       'cell_A': atoms.cell.tolist(), 'symbols': atoms.symbols,
                       'host': socket.gethostname(), 'control': scheme,
                       'comparison': 'same-inputs force-and-polarization SCFs; Cartesian central vs Phonopy auto'}
@@ -53,7 +54,7 @@ def run(case, scheme):
         from zstar.gen_polar import _abacus_assets_from_stru
         extra.extend(str(p) for p in _abacus_assets_from_stru(structure, source_dir=source))
         prepare_shared_abacus(structure, root=output, scf_input=source / 'INPUT',
-                              dimension=dim, symprec=1e-5, input_sets=extra,
+                              dimension=dim, symprec=DEFAULT_SYMPREC, input_sets=extra,
                               method='auto' if scheme.startswith('shared') else 'central',
                               displacement_angstrom=DEFAULT_DISTANCE / 2 if scheme.endswith('-half') else DEFAULT_DISTANCE,
                               displacement_scheme='phonopy' if scheme.startswith('shared') else 'cartesian-control')

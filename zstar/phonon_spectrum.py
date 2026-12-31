@@ -16,6 +16,8 @@ from typing import Iterable, Sequence
 
 import numpy as np
 
+from .symmetry_policy import DEFAULT_SYMPREC, phonopy_symprec
+
 
 def parse_supercell(value: str | Sequence[int]) -> tuple[int, int, int]:
     """Return a positive diagonal supercell from text or a three-item sequence."""
@@ -96,7 +98,7 @@ def _primitive_dataset(phonon):
 
     import spglib
 
-    dataset = spglib.get_symmetry_dataset(phonon.primitive.totuple())
+    dataset = spglib.get_symmetry_dataset(phonon.primitive.totuple(), symprec=phonon.symmetry.tolerance)
     return dataset
 
 
@@ -119,11 +121,20 @@ def automatic_band_path(
 
     if npoints < 2:
         raise ValueError("npoints must be at least 2")
-    from phonopy.phonon.band_structure import get_band_qpoints_by_seekpath
+    import seekpath
 
-    qpoints, labels, connections = get_band_qpoints_by_seekpath(
-        phonon.primitive, npoints
-    )
+    path = seekpath.get_path(phonon.primitive.totuple(), symprec=phonon.symmetry.tolerance)
+    segments = path["path"]
+    points = path["point_coords"]
+    qpoints = [np.linspace(points[a], points[b], npoints) for a, b in segments]
+    connections = [b == c for (_, b), (c, _) in zip(segments, segments[1:])] + [False]
+    labels = []
+    for i, (start, end) in enumerate(segments):
+        if i == 0 or not connections[i - 1]:
+            labels.append(start)
+        labels.append(end)
+    greek = {"GAMMA": r"\Gamma", "DELTA": r"\Delta", "SIGMA": r"\Sigma", "LAMBDA": r"\Lambda"}
+    labels = [f"${greek[name]}$" if name in greek else rf"$\mathrm{{{name}}}$" for name in labels]
     if omit_disconnected_tail:
         # Seekpath can append a second, disconnected branch (for example the
         # R-M tail in cubic perovskites). Keep the main path and its labels,
@@ -178,6 +189,30 @@ def _load_phonon(root: Path, *, nac: bool, born: Path | None, calculator: str):
     # Phonopy 4 selects its experimental Rust kernels by default. Its C
     # backend remains available and avoids phonors API mismatches; older
     # Phonopy releases do not expose the lang argument.
+    if "symprec" in inspect.signature(load).parameters:
+        from .phonon_post import get_phonopy_params
+        prepared = root / "phonopy_disp.yaml"
+        metadata = root / "phonon_spectrum.json"
+        if prepared.is_file():
+            tolerance = get_phonopy_params(prepared, calculator=calculator)[1]
+        elif metadata.is_file():
+            tolerance = json.loads(metadata.read_text(encoding="utf-8")).get("symmetry_tolerance")
+        else:
+            # Read just the header. Embedded force constants may be very large.
+            from itertools import takewhile
+            import yaml
+            from .symmetry_policy import phonopy_length_unit
+
+            with yaml_path.open(encoding="utf-8") as stream:
+                header_lines = takewhile(
+                    lambda line: line.startswith(("phonopy:", " ", "#")) or not line.strip(), stream
+                )
+                header = (yaml.safe_load("".join(header_lines)) or {}).get("phonopy") or {}
+            raw = (header.get("configuration") or {}).get("symmetry_tolerance", header.get("symmetry_tolerance"))
+            tolerance = float(raw) * phonopy_length_unit(calculator) if raw is not None else None
+        kwargs["symprec"] = phonopy_symprec(
+            tolerance if tolerance is not None else DEFAULT_SYMPREC, calculator
+        )
     if "lang" in inspect.signature(load).parameters:
         kwargs["lang"] = "C"
     return load(**kwargs)
@@ -372,7 +407,7 @@ def prepare_phonon_spectrum(
     dimensionality: int = 3,
     periodic_axes: str | Iterable[int] | None = None,
     minimum_length: float = 10.0,
-    symm_tol: float = 1.0e-3,
+    symm_tol: float = DEFAULT_SYMPREC,
     input_file: str | Path = "INPUT",
     calculator: str = "abacus",
 ) -> dict:
@@ -385,9 +420,16 @@ def prepare_phonon_spectrum(
     structure_path = Path(structure)
     if not structure_path.is_absolute():
         structure_path = root_path / structure_path
-    atoms = read_structure(structure_path)
+    calculator = calculator.lower()
+    if calculator == "vasp":
+        from .structure_io import read_poscar
+        cell = read_poscar(structure_path).lattice_angstrom
+    elif calculator == "abacus":
+        cell = read_structure(structure_path).cell
+    else:
+        raise ValueError(f"Unsupported phonon calculator: {calculator}")
     repeats = parse_supercell(supercell) if supercell is not None else infer_supercell(
-        atoms.cell,
+        cell,
         dimensionality=dimensionality,
         periodic_axes=periodic_axes,
         minimum_length=minimum_length,

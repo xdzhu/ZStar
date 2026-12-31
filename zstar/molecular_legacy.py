@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .symmetry_policy import DEFAULT_SYMPREC
 from .molecular_bec import _ATOM_DIR_RE, _direction_directory, _write_zborn
 from .molecular_position import extract_abacus_position_dipole
 from .molecular_response_quality import check_raw_apt_consistency
@@ -16,7 +17,7 @@ from .shared_response import (actual_displacement, make_phonopy, project_respons
 
 
 def collect_legacy_position_apts(root='.', *, method='central', displacement_angstrom=0.01,
-                                 symprec=1e-3, response_output='response.json') -> dict:
+                                 symprec=DEFAULT_SYMPREC, response_output='response.json') -> dict:
     """Reconstruct a legacy Cartesian 0D APT using actual written displacements.
 
     This experimental route is not an independent accuracy certification. It

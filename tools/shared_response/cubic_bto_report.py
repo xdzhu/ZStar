@@ -11,6 +11,7 @@ import shutil
 import numpy as np
 from phonopy.file_IO import write_FORCE_CONSTANTS, write_FORCE_SETS
 
+from zstar.symmetry_policy import DEFAULT_SYMPREC
 from zstar import workflow
 from zstar.pyatb_compat import read_static_dielectric
 from zstar.shared_abacus import _dipole_changes, load_manifest, read_forces
@@ -50,7 +51,7 @@ def ledger(route, expected_scf):
 
 
 def phonopy_from_observations(atoms, entries, force_reference):
-    p = make_phonopy(atoms, symprec=1e-5)
+    p = make_phonopy(atoms, symprec=DEFAULT_SYMPREC)
     p.dataset = {"natom": len(atoms), "first_atoms": [
         {"number": s["atom"], "displacement": np.array(s["displacement_A"]),
          "forces": np.array(s["forces_eV_A"]) - force_reference} for s in entries]}

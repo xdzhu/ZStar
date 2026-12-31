@@ -64,7 +64,10 @@ def read_electronic_dielectric(path):
 
 
 def inputs(stage):
-    candidates = sorted(stage.glob("OUT.*/INPUT")) or [stage / "INPUT"]
+    candidates = sorted(stage.glob("OUT.*/INPUT")) + sorted(stage.glob("OUT.*/INPUT.info"))
+    if len(candidates) > 1:
+        raise ValueError(f"Ambiguous ABACUS input echoes in {stage}")
+    candidates = candidates or [stage / "INPUT"]
     if not candidates[0].exists():
         return {}
     result = {}
@@ -72,7 +75,7 @@ def inputs(stage):
         parts = line.split("#", 1)[0].split()
         if len(parts) > 1:
             result[parts[0]] = " ".join(parts[1:])
-    keys = ("dft_functional", "ecutwfc", "scf_thr", "basis_type", "cal_force", "out_mat_hs2", "out_mat_r", "nspin", "noncolin", "lspinorb", "efield_flag", "vdw_method", "kspacing", "init_chg")
+    keys = ("dft_functional", "ecutwfc", "scf_thr", "basis_type", "cal_force", "out_mat_hs2", "out_hsr", "out_mat_r", "nspin", "noncolin", "lspinorb", "efield_flag", "vdw_method", "kspacing", "init_chg")
     return {key: result[key] for key in keys if key in result}
 
 
@@ -86,6 +89,8 @@ def forces(stage):
 
 
 def collect_phonon(root):
+    from zstar.symmetry_policy import DEFAULT_SYMPREC
+
     if root is None:
         return None
     disp, force_sets = root / "phonopy_disp.yaml", root / "FORCE_SETS"
@@ -96,13 +101,18 @@ def collect_phonon(root):
     meta = yaml.safe_load(disp.read_text())
     unit = meta["physical_unit"]["length"]
     length = BOHR if unit.lower() in ("au", "bohr") else 1.0
-    p = phonopy.load(str(disp), force_sets_filename=str(force_sets), is_nac=False, produce_fc=False)
+    header = meta.get("phonopy") or {}
+    raw = (header.get("configuration") or {}).get("symmetry_tolerance", header.get("symmetry_tolerance"))
+    tolerance = float(raw) if raw is not None else DEFAULT_SYMPREC / length
+    p = phonopy.load(str(disp), force_sets_filename=str(force_sets), is_nac=False,
+                     produce_fc=False, symprec=tolerance)
     unitcell = p.unitcell
     data = [{"atom": int(d["number"]), "displacement_A": (d["displacement"] * length).tolist(), "forces_eV_A": d["forces"].tolist()} for d in p.dataset["first_atoms"]]
-    settings_path = next(iter(sorted(root.glob("disp-*/OUT.*/INPUT"))), None)
+    settings_path = next(iter(sorted(root.glob("disp-*/OUT.*/running_scf.log"))), None)
     settings = inputs(settings_path.parent.parent) if settings_path else {}
     result = {"root": str(root), "status": "available", "native_length_unit": unit,
-            "generation_symprec_A": float(meta["phonopy"].get("symmetry_tolerance", 1e-5)) * length,
+            "generation_symprec_A": tolerance * length,
+            "symprec_source": "phonopy_disp.yaml" if raw is not None else "default",
             "structure": {"cell_A": (unitcell.cell * length).tolist(), "fractional_positions": unitcell.scaled_positions.tolist(), "symbols": unitcell.symbols, "masses_amu": unitcell.masses.tolist()},
             "supercell_matrix": p.supercell_matrix.tolist(), "stages": data, "settings": settings,
             "sources": [evidence(disp), evidence(force_sets)]}

@@ -21,6 +21,9 @@ ROOT = Path(__file__).resolve().parents[1]
     ("Cartesian", "1 0.5 0.25"), ("Cartesian_au", "4 2 1"),
     ("Cartesian_angstrom", "2.116708843 1.058354422 0.529177211"),
     ("Cartesian_angstrom_center_xy", "-2.116708843 -3.175063265 0.529177211"),
+    ("Cartesian_angstrom_center_xz", "-2.116708843 1.058354422 -3.704240476"),
+    ("Cartesian_angstrom_center_yz", "2.116708843 -3.175063265 -3.704240476"),
+    ("Cartesian_angstrom_center_xyz", "-2.116708843 -3.175063265 -3.704240476"),
 ])
 def test_cartesian_stru_matches_scaled_prediction_poscar(tmp_path, mode, position):
     stru = tmp_path / "STRU"

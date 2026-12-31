@@ -58,7 +58,7 @@ Prepare the default symmetry-reduced Phonopy ensemble in a fresh work directory.
 Keep `KPT` next to the supplied `INPUT` to preserve the example's axial mesh:
 
 ```bash
-zstar bec pre --stru STRU --input INPUT --dim 1 --symmprec 1e-5
+zstar bec pre --stru STRU --input INPUT --dim 1
 
 zstar bec job --system shell --dim 1 --output run.sh
 bash run.sh

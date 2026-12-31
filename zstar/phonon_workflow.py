@@ -12,6 +12,7 @@ import shlex
 import subprocess
 from typing import Iterable
 
+from .symmetry_policy import displacement_plan
 from .configuration import launcher_command, normalize_execution_system
 from .workflow import scf_is_complete
 
@@ -31,11 +32,32 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def validate_displacement_indices(root: Path, paths: list[Path]) -> dict | None:
+    """Never schedule leftover files from a larger Phonopy ensemble."""
+    import yaml
+
+    plan = root / "phonopy_disp.yaml"
+    if not plan.is_file():
+        return
+    data = yaml.safe_load(plan.read_text(encoding="utf-8"))
+    displacements = data.get("displacements") if isinstance(data, dict) else None
+    if not isinstance(displacements, list):
+        return
+    expected = len(displacements)
+    indices = sorted(int(p.name.rsplit("-", 1)[1]) for p in paths)
+    if indices != list(range(1, expected + 1)):
+        raise ValueError(
+            f"Phonopy expects {expected} displacements, found {len(paths)} with inconsistent indices. "
+            "Check for stale or missing structures before running jobs."
+        )
+    return data
+
+
 def discover_phonon_stages(root: str | Path = ".") -> list[tuple[Path, str]]:
     root_path = Path(root).resolve()
     stages = []
     for path in root_path.glob("disp-*"):
-        if not path.is_dir():
+        if not path.is_dir() or not re.fullmatch(r"disp-\d+", path.name):
             continue
         calculator = "abacus" if (path / "STRU").is_file() else (
             "vasp" if (path / "POSCAR").is_file() else ""
@@ -50,6 +72,7 @@ def discover_phonon_stages(root: str | Path = ".") -> list[tuple[Path, str]]:
             item[0].name,
         )
     )
+    validate_displacement_indices(root_path, [path for path, _ in stages])
     if not stages:
         raise FileNotFoundError(f"No disp-* phonon folders found under {root_path}")
     return stages
@@ -130,6 +153,7 @@ def run_phonon_workflow(
     if (root_path / MANIFEST).is_file():
         raise ValueError('This is a Unified BEC/Gamma ensemble. Use zstar bec run to preserve reference-first charge reuse and the insulating gate, then zstar phonon post.')
     states = phonon_workflow_status(root_path)
+    displacement_plan(len(states))
     executed = 0
     for state in states:
         path = Path(state.path)
@@ -201,7 +225,11 @@ def generate_phonon_script(
     if min(int(nodes), int(tasks), int(cpus_per_task)) < 1:
         raise ValueError("nodes, tasks, and cpus_per_task must be positive")
     root_path = Path(root).resolve()
+    from .shared_abacus import MANIFEST
+    if (root_path / MANIFEST).is_file():
+        raise ValueError("This is a Unified BEC/Gamma ensemble. Use zstar bec job to include the reference.")
     stages = discover_phonon_stages(root_path)
+    displacement_plan(len(stages))
     calculators = {calculator for _, calculator in stages}
     if len(calculators) != 1:
         raise ValueError("A phonon workflow cannot mix calculator types")

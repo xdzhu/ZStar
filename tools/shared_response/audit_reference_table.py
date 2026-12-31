@@ -6,6 +6,7 @@ import tarfile
 
 import numpy as np
 import spglib
+from zstar.symmetry_policy import DEFAULT_SYMPREC
 from zstar.shared_response import read_structure, make_phonopy, DEFAULT_DISTANCE
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,7 +38,7 @@ def main():
         atoms = read_structure(ROOT/path)
         ph = make_phonopy(atoms)
         ph.generate_displacements(distance=DEFAULT_DISTANCE, is_plusminus='auto')
-        data = spglib.get_symmetry_dataset((atoms.cell, atoms.scaled_positions, atoms.numbers), symprec=1e-5)
+        data = spglib.get_symmetry_dataset((atoms.cell, atoms.scaled_positions, atoms.numbers), symprec=DEFAULT_SYMPREC)
         expected = len(np.unique(data.equivalent_atoms)) * 3 * (2 if method=='central' else 1)
         if old != expected:
             raise ValueError(f'{name}: prepared count {old} does not match geometry count {expected}')
@@ -46,7 +47,7 @@ def main():
                    cartesian_method=method, cartesian_displacements=old,
                    unified_displacements=len(ph.supercells_with_displacements),
                    count_definition='Prepared inputs at this geometry; excludes 0.no-move. Not a timing measurement.',
-                   symprec_A=1e-5, displacement_A=DEFAULT_DISTANCE)
+                   symprec_A=DEFAULT_SYMPREC, displacement_A=DEFAULT_DISTANCE)
         source=gate_sources[name]
         if source.endswith('.tar.gz'):
             member='unified/0.no-move/zstar_insulation.json'

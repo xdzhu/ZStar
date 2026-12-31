@@ -8,6 +8,7 @@ from typing import Iterable
 import numpy as np
 
 from ..dimensions import DimensionSpec
+from ..symmetry_policy import DEFAULT_SYMPREC, cartesian_rotations
 from .mechanical import (
     strain_tensor_to_voigt,
     stress_representation,
@@ -24,7 +25,7 @@ except Exception:  # pragma: no cover - dependency is declared by the package
 # Response preparation uses one physical symmetry tolerance throughout preparation, atom
 # mapping, and response reconstruction.  Numerical linear-algebra cutoffs
 # elsewhere in the package are not symmetry-identification tolerances.
-RESPONSE_SYMPREC = 1.0e-3
+RESPONSE_SYMPREC = DEFAULT_SYMPREC
 
 
 def _array(value: object, shape: tuple[int, ...], name: str) -> np.ndarray:
@@ -327,35 +328,10 @@ def _canonicalize_cartesian_operations(
     values = tuple(operations)
     if not values:
         return (), ()
-    cartesian_basis = np.asarray(structure.lattice, dtype=float).T
-    metric = cartesian_basis.T @ cartesian_basis
-    invariant_metric = sum(
-        np.asarray(operation.rotation_fractional, dtype=float).T
-        @ metric
-        @ np.asarray(operation.rotation_fractional, dtype=float)
-        for operation in values
-    ) / float(len(values))
-    invariant_metric = 0.5 * (invariant_metric + invariant_metric.T)
-    eigenvalues, eigenvectors = np.linalg.eigh(invariant_metric)
-    if np.min(eigenvalues) <= 0.0 or not np.all(np.isfinite(eigenvalues)):
-        raise ValueError("space-group invariant metric is not positive definite")
-    metric_root = eigenvectors @ np.diag(np.sqrt(eigenvalues)) @ eigenvectors.T
-    metric_inverse = np.linalg.inv(metric_root)
-    # Polar factor of the map from the invariant metric frame to the
-    # serialized Cartesian frame.  A single factor preserves group products.
-    left, _singular, right = np.linalg.svd(cartesian_basis @ metric_inverse)
-    cartesian_factor = left @ right
+    matrices = cartesian_rotations(structure.lattice, [op.rotation_fractional for op in values])
     canonical: list[SpaceGroupOperation] = []
     errors: list[float] = []
-    for operation in values:
-        fractional_rotation = np.asarray(operation.rotation_fractional, dtype=float)
-        rotation = (
-            cartesian_factor
-            @ metric_root
-            @ fractional_rotation
-            @ metric_inverse
-            @ cartesian_factor.T
-        )
+    for operation, rotation in zip(values, matrices):
         canonical.append(
             SpaceGroupOperation(
                 rotation_fractional=operation.rotation_fractional,
@@ -416,47 +392,24 @@ def analyze_space_group(
         translations = np.asarray(_dataset_value(dataset, "translations"), dtype=float)
         operations: list[SpaceGroupOperation] = []
         rejected_operations: list[str] = []
-        orthogonalization_errors: list[float] = []
         cartesian_basis = structure.lattice.T
         inverse_basis = np.linalg.inv(cartesian_basis)
         for rotation, translation in zip(rotations, translations):
-            permutation = _operation_permutation(structure, rotation, translation, max(tolerance * 2.0, 1.0e-7))
+            permutation = _operation_permutation(structure, rotation, translation, tolerance)
             if permutation is None:
-                rejected_operations.append("atom_mapping")
-                continue
-            raw_rotation_cartesian = cartesian_basis @ rotation @ inverse_basis
-            orthogonality_error = float(
-                np.max(np.abs(raw_rotation_cartesian.T @ raw_rotation_cartesian - np.eye(3)))
-            )
-            determinant_error = abs(abs(float(np.linalg.det(raw_rotation_cartesian))) - 1.0)
-            operation_tolerance = max(tolerance * 10.0, 1.0e-7)
-            if orthogonality_error > operation_tolerance or determinant_error > operation_tolerance:
-                rejected_operations.append("non_orthogonal_rotation")
-                continue
-            # A slightly non-ideal lattice can make a crystallographic
-            # operation non-orthogonal at the 1e-5--1e-4 level even though
-            # spglib accepted it at the requested preparation tolerance.  Use
-            # the nearest orthogonal matrix for representation algebra and
-            # retain the correction magnitude as an auditable diagnostic; do
-            # not let metric round-off create fake symmetry-forbidden terms.
-            left, _singular, right = np.linalg.svd(raw_rotation_cartesian)
-            rotation_cartesian = left @ right
-            if np.linalg.det(rotation_cartesian) * np.linalg.det(raw_rotation_cartesian) < 0.0:
-                rejected_operations.append("rotation_determinant_flip")
-                continue
-            orthogonalization_errors.append(
-                float(np.linalg.norm(rotation_cartesian - raw_rotation_cartesian))
-            )
-            if not _boundary_compatible(rotation_cartesian, structure.dimensionality):
-                rejected_operations.append("boundary_mixing")
-                continue
-            operations.append(SpaceGroupOperation(rotation, translation, rotation_cartesian, permutation))
+                raise ValueError(
+                    "Inconsistent symmetry atom mapping. Check cell units, coordinates and species."
+                )
+            raw = cartesian_basis @ rotation @ inverse_basis
+            operations.append(SpaceGroupOperation(rotation, translation, raw, permutation))
         equivalent = tuple(int(value) for value in _dataset_value(dataset, "equivalent_atoms"))
-        operations, canonicalization_errors = _canonicalize_cartesian_operations(
-            structure,
-            operations,
-        )
-        orthogonalization_errors.extend(canonicalization_errors)
+        canonical, canonicalization_errors = _canonicalize_cartesian_operations(structure, operations)
+        operations = []
+        for op in canonical:
+            if _boundary_compatible(op.rotation_cartesian, structure.dimensionality):
+                operations.append(op)
+            else:
+                rejected_operations.append("boundary_mixing")
         candidates.append((
             tolerance,
             str(_dataset_value(dataset, "international")),
@@ -464,7 +417,7 @@ def analyze_space_group(
             equivalent,
             tuple(operations),
             tuple(rejected_operations),
-            tuple(orthogonalization_errors),
+            canonicalization_errors,
             max(canonicalization_errors) if canonicalization_errors else 0.0,
         ))
     if not candidates:
@@ -478,9 +431,9 @@ def analyze_space_group(
             operations=(),
             diagnostics={"reason": "spglib returned no stable dataset"},
         )
-    # Prefer the tightest tolerance that agrees with at least one other candidate.
+    # Compatibility callers may repeat the same fixed tolerance.
     signatures = {(item[1], item[2], item[3], len(item[4])) for item in candidates}
-    best = min(candidates, key=lambda item: item[0])
+    best = candidates[0]
     best_signature = (best[1], best[2], best[3], len(best[4]))
     stable = len(signatures) == 1 or any(
         (item[1], item[2], item[3], len(item[4])) == best_signature
@@ -500,8 +453,8 @@ def analyze_space_group(
         operations=best[4],
         diagnostics={
             "candidate_count": len(candidates),
-                "candidate_signatures": [
-                    {"symprec": item[0], "space_group": item[1], "hall_number": item[2], "operation_count": len(item[4])}
+            "candidate_signatures": [
+                {"symprec": item[0], "space_group": item[1], "hall_number": item[2], "operation_count": len(item[4])}
                 for item in candidates
             ],
             "boundary_compatible_operations": len(best[4]),

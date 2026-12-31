@@ -60,10 +60,9 @@ charge (BEC)`` consistently.
   box.
 - [x] Add an integration test that calls `gen_polar` and checks the actual
   representative displacement directories.
-- [x] Decide and document the handling of low-symmetry or failed `spglib`
-  detection: the reduction route raises an actionable error and directs the
-  user to `--all` or a revised `--symmprec` rather than silently changing the
-  displacement set.
+- [x] Report the displacement count before submission. If `spglib` fails,
+  identify the structure and request a check of its lattice units, coordinates
+  and species. Preserve the selected tolerance and the displacement set.
 
 ### 1.2 Serial workflows and schedulers
 

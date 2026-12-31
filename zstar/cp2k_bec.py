@@ -16,6 +16,7 @@ from typing import Iterable, Optional, Sequence
 import numpy as np
 
 from .configuration import normalize_execution_system
+from .symmetry_policy import displacement_plan
 
 
 DEBYE_PER_E_ANGSTROM = 4.80320471257
@@ -419,6 +420,7 @@ def prepare_cp2k_bec(
         "assets": [str(path) for path in assets],
         "stages": stages,
     }
+    displacement_plan(len(stages) - 1, 1)
     (target / "cp2k_bec_manifest.json").write_text(
         json.dumps(manifest, indent=2), encoding="utf-8", newline="\n"
     )
@@ -497,6 +499,7 @@ def run_cp2k_bec(
     """Run all CP2K BEC stages serially and resume completed stages."""
 
     root_path, manifest = _load_manifest(root)
+    displacement_plan(len(manifest["stages"]) - 1, 1)
     dimensionality = int(manifest.get("dimensionality", 3))
     state_dir = root_path / ".zstar"
     state_dir.mkdir(exist_ok=True)
@@ -640,7 +643,11 @@ def generate_cp2k_backend_script(
     backend_key = normalize_execution_system(backend)
     if min(int(nodes), int(tasks), int(cpus_per_task)) < 1:
         raise ValueError("nodes, tasks, and cpus_per_task must be positive")
-    root_path, _manifest = _load_manifest(root)
+    root_path, manifest = _load_manifest(root)
+    if manifest.get("stages"):
+        displacement_plan(len(manifest["stages"]) - 1, 1)
+    else:
+        print("[PLAN] No prepared CP2K displacements in the manifest.", flush=True)
     if output is None:
         suffix = {"shell": "sh", "slurm": "slurm", "torque": "pbs"}[backend_key]
         target = root_path / f"run_cp2k_bec.{suffix}"

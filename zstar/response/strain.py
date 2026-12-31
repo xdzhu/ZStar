@@ -162,6 +162,13 @@ def _set_input_parameter(path: Path, key: str, value: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def _set_matrix_output(path: Path, enabled: bool) -> None:
+    from ..abacus_compat import matrix_input
+
+    text = matrix_input(path.read_text(encoding="utf-8"), enabled=enabled)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
 def _read_input_parameter(path: Path, key: str) -> str | None:
     if not path.is_file():
         return None
@@ -208,7 +215,7 @@ def prepare_abacus_reference_relaxation(
     verification adds comparisons rather than tighter solver thresholds. This
     function writes only a self-contained
     ABACUS input folder; it never runs a solver.
-    The converged ``STRU_ION_D`` must be promoted explicitly as the source of a
+    The converged ``STRU_ION_D`` or ``STRU_FINAL`` must be promoted explicitly as the source of a
     subsequent response ensemble.
     """
 
@@ -253,12 +260,9 @@ def prepare_abacus_reference_relaxation(
     shutil.copy2(kpt_source, output / "KPT")
     for key, value in (
         ("calculation", "cell-relax"),
+        ("out_stru", "1"),
         ("cal_force", "1"),
         ("cal_stress", "1"),
-        # Geometry-only R1 must not rebuild PYATB matrices at every ionic step.
-        # The separate polarization ensemble explicitly enables these outputs.
-        ("out_mat_hs2", "0"),
-        ("out_mat_r", "0"),
         ("symmetry", "1"),
         ("force_thr_ev", f"{force:.16g}"),
         ("stress_thr", f"{stress:.16g}"),
@@ -266,6 +270,8 @@ def prepare_abacus_reference_relaxation(
         ("relax_nmax", str(int(relax_nmax))),
     ):
         _set_input_parameter(output / "INPUT", key, value)
+    # Geometry-only relaxations do not need a matrix export at each step.
+    _set_matrix_output(output / "INPUT", enabled=False)
     _use_abacus_symmetry_defaults(output / "INPUT")
     prepared = prepare_stru_assets(
         output / "STRU", pp_dir=pp_dir, orb_dir=orb_dir, output_dir=output / ".zstar-assets"
@@ -288,7 +294,7 @@ def prepare_abacus_reference_relaxation(
             "relax_nmax": int(relax_nmax),
             "symprec": float(symprec),
         },
-        "promotion_requirement": "Run on HF, verify ionic and cell convergence, then promote OUT.<suffix>/STRU_ION_D explicitly.",
+        "promotion_requirement": "Run on HF, verify ionic and cell convergence, then promote OUT.<suffix>/STRU_ION_D or STRU_FINAL explicitly.",
     }
     (output / "reference_relaxation.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     (output / "convergence_profile.txt").write_text(profile_name + "\n", encoding="utf-8")
@@ -313,7 +319,7 @@ def prepare_abacus_fixed_cell_relaxation(
 
     This intentionally differs from :func:`prepare_abacus_reference_relaxation`:
     the R1 lattice is preserved and only fractional ionic coordinates may move.
-    The resulting ``STRU_ION_D`` is the only permitted source for a relaxed-ion
+    The resulting ``STRU_ION_D`` or ``STRU_FINAL`` is the only permitted source for a relaxed-ion
     strain ensemble.  Keeping this promotion as a named stage prevents a
     cell-relax input template from silently re-optimizing the response lattice.
     """
@@ -355,17 +361,17 @@ def prepare_abacus_fixed_cell_relaxation(
     shutil.copy2(kpt_source, output / "KPT")
     for key, value in (
         ("calculation", "relax"),
+        ("out_stru", "1"),
         ("cal_force", "1"),
         ("cal_stress", "1"),
-        # R2r supplies a reference geometry, not a polarization observation.
-        ("out_mat_hs2", "0"),
-        ("out_mat_r", "0"),
         ("symmetry", "1"),
         ("force_thr_ev", f"{force:.16g}"),
         ("scf_thr", f"{electronic:.16g}"),
         ("relax_nmax", str(int(relax_nmax))),
     ):
         _set_input_parameter(output / "INPUT", key, value)
+    # Geometry-only relaxations do not need a matrix export at each step.
+    _set_matrix_output(output / "INPUT", enabled=False)
     _use_abacus_symmetry_defaults(output / "INPUT")
     prepared = prepare_stru_assets(
         output / "STRU", pp_dir=pp_dir, orb_dir=orb_dir, output_dir=output / ".zstar-assets"
@@ -387,7 +393,7 @@ def prepare_abacus_fixed_cell_relaxation(
             "relax_nmax": int(relax_nmax),
             "symprec": float(symprec),
         },
-        "promotion_requirement": "Run on HF, verify ionic convergence, then promote OUT.<suffix>/STRU_ION_D explicitly to the relaxed-ion ensemble.",
+        "promotion_requirement": "Run on HF, verify ionic convergence, then promote OUT.<suffix>/STRU_ION_D or STRU_FINAL explicitly to the relaxed-ion ensemble.",
     }
     (output / "fixed_cell_relaxation.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     (output / "convergence_profile.txt").write_text(profile_name + "\n", encoding="utf-8")
@@ -496,7 +502,7 @@ def prepare_abacus_strain_ensemble(
     periodic_axes: Iterable[str] | str | None = None,
     strain_vectors: Iterable[Iterable[float]] | None = None,
     amplitude: float = 5.0e-3,
-    symprec: float = 1.0e-3,
+    symprec: float = RESPONSE_SYMPREC,
     ion_relaxation: str = "clamped-ion",
     profile: str = "production",
     force_thr_ev: float | None = None,
@@ -716,8 +722,7 @@ def prepare_abacus_strain_ensemble(
         # A finite-strain polarization stage is an ABACUS-to-PYATB workflow,
         # not merely an SCF calculation.  Do not inherit a legacy template
         # that omits the LCAO matrices or charge restart needed by PYATB.
-        _set_input_parameter(reference_dir / input_name, "out_mat_hs2", "1")
-        _set_input_parameter(reference_dir / input_name, "out_mat_r", "1")
+        _set_matrix_output(reference_dir / input_name, enabled=True)
         _set_input_parameter(reference_dir / input_name, "out_chg", "1")
     prepared = prepare_stru_assets(
         reference_dir / "STRU",
@@ -749,11 +754,11 @@ def prepare_abacus_strain_ensemble(
             _set_input_parameter(stage_dir / input_name, "symmetry", "0")
             _use_abacus_symmetry_defaults(stage_dir / input_name)
             _set_input_parameter(stage_dir / input_name, "scf_thr", f"{scf_threshold:.16g}")
-            _set_input_parameter(stage_dir / input_name, "out_mat_hs2", "1")
-            _set_input_parameter(stage_dir / input_name, "out_mat_r", "1")
+            _set_matrix_output(stage_dir / input_name, enabled=True)
             _set_input_parameter(stage_dir / input_name, "out_chg", "1")
             if relaxation == "relaxed-ion":
                 _set_input_parameter(stage_dir / input_name, "calculation", "relax")
+                _set_input_parameter(stage_dir / input_name, "out_stru", "1")
                 _set_input_parameter(stage_dir / input_name, "force_thr_ev", f"{threshold:.16g}")
                 _set_input_parameter(stage_dir / input_name, "relax_nmax", str(relax_steps))
         if kpt_source.is_file():

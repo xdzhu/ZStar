@@ -15,7 +15,7 @@ def parse_abacus_occupation_gap(
     occupation_tolerance: float = 1.0e-10,
     insulating_threshold_eV: float = 1.0e-2,
 ) -> dict[str, Any] | None:
-    """Extract a full-SCF-mesh occupation gap from ABACUS ``istate.info``.
+    """Extract a full-SCF-mesh occupation gap from ABACUS ``istate.info`` or ``eig_occ.txt``.
 
     ABACUS writes occupations multiplied by k-point weights.  The parser
     therefore determines the fully occupied value independently at every
@@ -31,7 +31,10 @@ def parse_abacus_occupation_gap(
     if not np.isfinite(insulating_threshold_eV) or insulating_threshold_eV < 0.0:
         raise ValueError("insulating_threshold_eV must be finite and non-negative")
 
+    from .abacus_compat import occupation_file
     source = Path(path)
+    if source.name in ("istate.info", "eig_occ.txt"):
+        source = occupation_file(source.parent)
     if not source.is_file():
         return None
 
@@ -43,10 +46,22 @@ def parse_abacus_occupation_gap(
     )
     states: dict[int, list[tuple[int, float, float]]] = {}
     kpoint = 1
-    for line in source.read_text(encoding="utf-8", errors="replace").splitlines():
+    text = source.read_text(encoding="utf-8", errors="replace")
+    # Develop appends ionic steps in mode 1. Only the final step is relevant.
+    expected_points = None
+    if source.name == "eig_occ.txt":
+        text = re.split(r"(?im)^\s*(?:#\s*ionic[ _]step\s+\d+|\d+\s*#\s*ionic[ _]step)\b", text)[-1]
+        header = re.compile(r"spin\s*=\s*(\d+)\s+k-point\s*=\s*(\d+)/(\d+)", re.I)
+    for line in text.splitlines():
         match = header.search(line)
         if match is not None:
-            kpoint = int(match.group(1))
+            if source.name == "eig_occ.txt":
+                spin, kpoint, total = map(int, match.groups())
+                if spin != 1 or kpoint in states or total < 1 or expected_points not in (None, total):
+                    raise ValueError(f"Inconsistent or spin-polarized occupation mesh in {source}")
+                expected_points = total
+            else:
+                kpoint = int(match.group(1))
             states.setdefault(kpoint, [])
             continue
         match = row.match(line)
@@ -56,9 +71,15 @@ def parse_abacus_occupation_gap(
         energy = float(match.group(2))
         occupation = float(match.group(3))
         if not np.isfinite(energy) or not np.isfinite(occupation):
-            raise ValueError(f"ABACUS istate.info has non-finite values: {source}")
+            raise ValueError(f"ABACUS occupation table has non-finite values: {source}")
         states.setdefault(kpoint, []).append((band, energy, occupation))
 
+    if source.name == "eig_occ.txt" and (
+        not expected_points or set(states) != set(range(1, expected_points + 1))
+        or len({len(rows) for rows in states.values()}) != 1
+        or any([r[0] for r in rows] != list(range(1, len(rows) + 1)) for rows in states.values())
+    ):
+        return None
     if not states or any(not rows for rows in states.values()):
         return None
 

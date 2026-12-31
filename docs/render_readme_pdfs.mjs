@@ -72,7 +72,10 @@ function publicRepositoryLinks(html, sourceDirectory) {
     if (relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
       throw new Error(`Documentation link leaves the repository: ${href}`);
     }
-    const view = fs.existsSync(localPath) && fs.statSync(localPath).isDirectory() ? "tree" : "blob";
+    if (!fs.existsSync(localPath)) {
+      throw new Error(`Documentation link target is missing: ${href}`);
+    }
+    const view = fs.statSync(localPath).isDirectory() ? "tree" : "blob";
     const publicUrl = new URL(relative.split(path.sep).join("/"), `https://github.com/xdzhu/ZStar/${view}/main/`);
     publicUrl.search = localUrl.search;
     publicUrl.hash = localUrl.hash;

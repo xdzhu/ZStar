@@ -21,6 +21,7 @@ import time
 import numpy as np
 import spglib
 
+from zstar.symmetry_policy import DEFAULT_SYMPREC
 from zstar import workflow
 from zstar.shared_abacus import prepare_shared_abacus, collect_shared_abacus
 from zstar.shared_response import DEFAULT_DISTANCE, actual_displacement, make_phonopy, read_structure, write_structure
@@ -56,12 +57,12 @@ def prepare(root, source):
         text = workflow._set_abacus_parameter(text, name, value)
     (seed / "INPUT").write_text(text)
     atoms = read_structure(seed / "STRU")
-    ds = spglib.get_symmetry_dataset(atoms.totuple(), symprec=1e-5)
+    ds = spglib.get_symmetry_dataset(atoms.totuple(), symprec=DEFAULT_SYMPREC)
     if ds.number != 221 or atoms.symbols != ["Ba", "Ti", "O", "O", "O"]:
         raise ValueError("Expected the five-atom cubic Pm-3m BTO archive")
     unified = root / "unified"
     metadata = prepare_shared_abacus(seed / "STRU", root=unified,
-        scf_input=seed / "INPUT", dimension=3, symprec=1e-5,
+        scf_input=seed / "INPUT", dimension=3, symprec=DEFAULT_SYMPREC,
         method="auto", displacement_angstrom=DEFAULT_DISTANCE)
 
     legacy = root / "legacy_bec"
@@ -87,7 +88,7 @@ def prepare(root, source):
     # Old phonons are separate force-only SCFs, not reused BEC force outputs.
     phonon_dir = root / "legacy_phonon"
     phonon_dir.mkdir()
-    phonon = make_phonopy(atoms, symprec=1e-5)
+    phonon = make_phonopy(atoms, symprec=DEFAULT_SYMPREC)
     phonon.generate_displacements(distance=DEFAULT_DISTANCE, is_plusminus="auto")
     phonon.save(filename=str(phonon_dir / "phonopy_disp.yaml"))
     shutil.copy2(seed / "STRU", phonon_dir / "STRU")

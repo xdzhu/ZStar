@@ -18,6 +18,7 @@ from ase.io import write
 from ase.neighborlist import neighbor_list
 from phonopy.interface.abacus import read_abacus_output
 
+from zstar.symmetry_policy import DEFAULT_SYMPREC
 from zstar.shared_response import read_structure, write_structure
 
 ABACUS = '/home/zhuxd/Software/abacus/INSTALL/3.10.0-LTS/bin/abacus'
@@ -280,7 +281,7 @@ def prepare_response(root, case):
     (seed / 'INPUT').write_text(text)
     manifest = prepare_shared_abacus(seed / 'STRU', root=root / case / 'unified',
                                      scf_input=seed / 'INPUT', dimension=1,
-                                     symprec=1e-5, method='auto')
+                                     symprec=DEFAULT_SYMPREC, method='auto')
     audit['displacement_stages'] = len(manifest['stages'])
     (root / case / 'relaxation-audit.json').write_text(json.dumps(audit, indent=2) + '\n')
     print(json.dumps(audit))

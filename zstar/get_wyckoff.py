@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import tempfile
 
+from .symmetry_policy import DEFAULT_SYMPREC
+
 
 def _pymatgen_classes():
     """Load the legacy smodes adapter only when that command is requested."""
@@ -378,7 +380,7 @@ def get_wyckoff_position(fstru="STRU"):
     print(f'alpha = {alpha}, beta = {beta}, gamma = {gamma}')
 
     # 获取结构的空间群信息
-    analyzer = SpacegroupAnalyzer(structure=structure, symprec=1e-3)
+    analyzer = SpacegroupAnalyzer(structure=structure, symprec=DEFAULT_SYMPREC, angle_tolerance=-1.0)
     # operation = SpacegroupOperations("P4_2/nmc", 137, 0.001)
     # operation_set = operation.are_symmetrically_equivalent()
     spacegroup_info = analyzer.get_space_group_symbol()

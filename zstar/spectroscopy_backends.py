@@ -26,6 +26,7 @@ from .cp2k_bec import (
     _referenced_assets,
     _set_section_keyword,
 )
+from .symmetry_policy import displacement_plan
 from .spectra import (
     BornData,
     GammaModes,
@@ -398,6 +399,7 @@ def prepare_vasp_spectra(
     (target / "spectra_manifest.json").write_text(
         json.dumps(manifest, indent=2), encoding="utf-8", newline="\n"
     )
+    displacement_plan(len(stages) - 1, 1)
     return target
 
 
@@ -457,6 +459,8 @@ def run_calculator_spectra(
 
     root_path, manifest = _load_manifest(root)
     calculator = manifest["calculator"]
+    if calculator == "vasp":
+        displacement_plan(len(manifest["stages"]) - 1, 1)
     if command is None:
         command = "vasp_std" if calculator == "vasp" else "cp2k.ssmp -i input.inp -o output.log"
     old: dict[str, dict] = {}
@@ -650,6 +654,8 @@ def generate_calculator_spectra_script(
         raise ValueError("nodes, tasks, and cpus_per_task must be positive")
     root_path, manifest = _load_manifest(root)
     calculator = manifest["calculator"]
+    if calculator == "vasp":
+        displacement_plan(len(manifest["stages"]) - 1, 1)
     if calculator_command is None:
         calculator_command = launcher_command(calculator, root=root, system=backend_key, tasks=tasks)
         if calculator == 'cp2k':

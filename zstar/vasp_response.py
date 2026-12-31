@@ -11,6 +11,8 @@ import re
 import numpy as np
 import yaml
 
+from .symmetry_policy import DEFAULT_SYMPREC
+
 
 VASP_VOIGT = ("xx", "yy", "zz", "xy", "yz", "zx")
 ENGINEERING_VOIGT = ("xx", "yy", "zz", "yz", "xz", "xy")
@@ -82,7 +84,7 @@ def write_vasp_born_for_phonopy(poscar: Path, epsilon: np.ndarray, born: np.ndar
     structure = read_structure(poscar)
     cell = PhonopyAtoms(symbols=structure.symbols, cell=structure.lattice_angstrom,
                         scaled_positions=structure.positions_fractional)
-    independent = Symmetry(cell, symprec=1e-5).get_independent_atoms()
+    independent = Symmetry(cell, symprec=DEFAULT_SYMPREC).get_independent_atoms()
     rows = ["# ZStar native VASP response: Z[polarization,displacement]; units e"]
     rows.append(" ".join(f"{value:.10f}" for value in epsilon.ravel()))
     rows.extend(" ".join(f"{value:.10f}" for value in born[i].T.ravel()) for i in independent)
@@ -244,7 +246,7 @@ def write_native_phonopy(modes, force_constants: np.ndarray, root: Path) -> str 
 
     cell = PhonopyAtoms(symbols=modes.symbols, masses=modes.masses_amu,
                         cell=modes.lattice_angstrom, scaled_positions=modes.positions_fractional)
-    phonon = Phonopy(cell, np.eye(3, dtype=int), primitive_matrix=np.eye(3), calculator="vasp")
+    phonon = Phonopy(cell, np.eye(3, dtype=int), primitive_matrix=np.eye(3), calculator="vasp", symprec=DEFAULT_SYMPREC)
     phonon.force_constants = force_constants
     phonon.save(filename=str(root / "phonopy.yaml"), settings={"force_constants": True})
     run_irreps = getattr(phonon, "run_irreps", None) or phonon.set_irreps

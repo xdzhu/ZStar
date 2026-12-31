@@ -20,6 +20,7 @@ import time
 import numpy as np
 import spglib
 
+from zstar.symmetry_policy import DEFAULT_SYMPREC
 from zstar import workflow
 from zstar.shared_abacus import collect_shared_abacus, prepare_shared_abacus
 from zstar.shared_response import DEFAULT_DISTANCE, read_structure, write_structure
@@ -70,12 +71,12 @@ def prepare(root, case, source):
     atoms = read_structure(seed / 'STRU')
     write_structure(seed / 'STRU', seed / 'STRU.direct', atoms)
     shutil.copy2(seed / 'STRU.direct', seed / 'STRU')
-    ds = spglib.get_symmetry_dataset(atoms.totuple(), symprec=1e-5)
+    ds = spglib.get_symmetry_dataset(atoms.totuple(), symprec=DEFAULT_SYMPREC)
     plans = {}
     for scheme in ('unified', 'cartesian'):
         plans[scheme] = prepare_shared_abacus(
             seed / 'STRU', root=output / scheme, scf_input=seed / 'INPUT',
-            dimension=CASES[case], symprec=1e-5,
+            dimension=CASES[case], symprec=DEFAULT_SYMPREC,
             method='auto' if scheme == 'unified' else 'central',
             displacement_scheme='phonopy' if scheme == 'unified' else 'cartesian-control',
             displacement_angstrom=DEFAULT_DISTANCE,
@@ -84,7 +85,7 @@ def prepare(root, case, source):
             'protocol': 'Cartesian central joint-response control versus Phonopy-auto unified response',
             'scope': 'BEC/APT and Gamma Hessian; not Raman or full dispersion',
             'space_group_of_periodic_cell': ds.international,
-            'symprec_angstrom': 1e-5, 'changes_to_source_input': settings,
+            'symprec_angstrom': DEFAULT_SYMPREC, 'changes_to_source_input': settings,
             'structure': {'cell_angstrom': atoms.cell.tolist(),
                           'positions_angstrom': atoms.positions.tolist(), 'symbols': atoms.symbols},
             'stages': {name: len(p['stages']) for name, p in plans.items()},

@@ -47,10 +47,12 @@ The examples are available from GitHub rather than the PyPI wheel.
 
 ### 2. Install and configure the calculators
 
-This example requires [ABACUS](https://github.com/deepmodeling/abacus-develop);
-the tested [LTSv3.10.0 release](https://github.com/deepmodeling/abacus-develop/releases/tag/LTSv3.10.0)
-is recommended. [PYATB](https://github.com/pyatb/pyatb) must also be installed,
-whereas Phonopy is installed together with ZStar.
+This example requires [ABACUS](https://github.com/deepmodeling/abacus-develop)
+and [PYATB](https://github.com/pyatb/pyatb). ZStar installs Phonopy.
+The nonmagnetic SiC LCAO workflow with text matrices has been tested with
+3.10.0 LTS, 3.10.1 LTS and develop 3.11.0-beta16. See the
+[workflow diagnostics](workflow_diagnostics.md) for the output filenames
+and the FFT library configuration used on the Hefei cluster for 3.10.1.
 
 After installing ABACUS and PYATB, follow the
 [calculator configuration guide](cli_reference.md#calculator-configuration)
@@ -79,6 +81,10 @@ zstar bec run
 zstar bec stat
 zstar bec post
 ```
+
+Check the `[PLAN]` line before submitting. At the default space-group tolerance
+of 0.001 Å, this SiC cell requires two displacements and one reference. The
+count includes any stages already completed.
 
 `bec pre` creates the reference and symmetry-adapted displacement stages.
 `bec run` executes the insulating-state check, ABACUS SCFs, and PYATB
@@ -676,7 +682,7 @@ In a phonon working directory containing `STRU`, `KPT`, and an `INPUT` with `cal
 
 ```bash
 zstar phonon pre --root . --calculator abacus \
-  --stru STRU --dim "2 2 2" --symmprec 1e-3
+  --stru STRU --dim "2 2 2"
 zstar phonon run --root .
 ```
 
@@ -946,7 +952,8 @@ The selected mode and detected version are saved in `zstar_pyatb_compat.json`.
 
 ## Electrostatic Potential
 
-`zstar pot` analyzes ABACUS `ElecStaticPot.cube` files:
+`zstar pot` reads ABACUS electrostatic potentials. For newer builds, replace
+`ElecStaticPot.cube` below with the actual `potes.cube` or `pot_es.cube` filename.
 
 ```bash
 zstar pot --cube OUT.ABACUS/ElecStaticPot.cube \
@@ -964,7 +971,7 @@ into a polar-slab surface plateau. In the representative tests, MoS2 has
 `Delta V_vac = -1.65e-5 eV`, while alpha-In2Se3 has
 `Delta V_vac = 1.220812 eV`.
 
-![Representative 2D electrostatic-potential diagnostics](paper_figures/potential_examples_2d.png)
+<img class="potential-figure" src="paper_figures/potential_examples_2d.png" alt="Representative 2D electrostatic-potential diagnostics">
 
 Commands, interpretation limits, and the SnS/SnSe/SnTe directional examples are collected in [docs/potential_examples.md](potential_examples.md).
 
