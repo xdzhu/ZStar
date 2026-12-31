@@ -26,7 +26,7 @@ for name in ('clean','full'):
     log=(article/f'zstar_CPC-{name}.log').read_text(errors='replace')
     assert not re.search(r'(Citation|Reference).*undefined|There were undefined|multiply defined',log)
 files=sorted(p for p in (repo/'zstar').rglob('*') if p.is_file() and p.suffix in ('.py','.md','.json'))
-files += [repo/'pyproject.toml',repo/'README.md',repo/'README.zh-CN.md',repo/'README_PYPI.md']
+files += [repo/'pyproject.toml',repo/'README.md',repo/'docs/overview.zh-CN.md',repo/'docs/releases/pypi.md']
 files += sorted(p for p in (repo/'tests').glob('test_*raman*.py'))
 files += [repo/'docs/unified_spectroscopy.md',repo/'docs/unified_spectroscopy.zh-CN.md']
 record=dict(scope='Local 0.3.0rc5 source snapshot with Unified spectroscopy integration; not uploaded',

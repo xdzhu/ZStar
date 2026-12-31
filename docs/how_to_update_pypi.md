@@ -36,7 +36,7 @@ Set-Location $RepoRoot
 - `pyproject.toml` 中的 `project.version`
 - `zstar/__init__.py` 中的 `__version__`
 - `CITATION.cff` 中的版本与日期
-- `CHANGELOG.md` 中的发布记录
+- `docs/releases/CHANGELOG.md` 中的发布记录
 
 还应同步当前 README、教程和发布元数据中的安装版本、GitHub 标签与图片 URL。
 历史验证报告、原始计算的版本号及哈希保留，不做全局替换。
@@ -99,15 +99,15 @@ Windows 上必须额外核对 Git 索引的实际大小写，而不能只检查�
 Release 构建和自动更新说明。确认 Release 构建成功后再上传 PyPI。
 main 上仅修改手册时会自动构建可下载的 Actions 产物，不会覆盖旧版本发布文件。
 
-## 3. 更新中英文 README 与 PDF
+## 3. 更新中英文首页、PyPI 说明和 PDF
 
 编辑：
 
 - `README.md`
-- `README.zh-CN.md`
-- `README_PYPI.md`
+- `docs/overview.zh-CN.md`
+- `docs/releases/pypi.md`
 
-重新渲染：
+PDF 由 `docs/user_guide.md` 和 `docs/user_guide.zh-CN.md` 生成。更新手册后运行以下命令重新渲染 PDF。
 
 ```powershell
 node docs\render_readme_pdfs.mjs
@@ -127,7 +127,7 @@ pdftoppm -png -r 120 docs\README.zh-CN.pdf tmp\pdfs\README-zh
 
 ## 4. 检查 PyPI 描述
 
-PyPI 不能解析仓库相对路径，因此 `README_PYPI.md` 不应使用：
+PyPI 不能解析仓库相对路径，因此 `docs/releases/pypi.md` 不应使用：
 
 ```html
 <img src="docs/logo.png">
@@ -140,7 +140,7 @@ https://raw.githubusercontent.com/xdzhu/ZStar/main/docs/logo.png
 ```
 
 发布前应在未登录状态下确认该地址可访问。若仓库以后改为私有，应将 logo
-迁移到长期稳定的公共 HTTPS 静态资源，再更新 `README_PYPI.md`。
+迁移到长期稳定的公共 HTTPS 静态资源，再更新 `docs/releases/pypi.md`。
 
 PyPI 不会为安装包中的 `docs/logo.png` 提供可直接嵌入项目页面的稳定资源 URL。
 
@@ -177,7 +177,7 @@ python -m zipfile -l dist\zstar-X.Y.Z-py3-none-any.whl
 - 包中有 `zstar/agent_skills/zstar-workflows/`，且不含
   `__pycache__` 或 `*.pyc`。
 - 包中没有 `examples/`、`dist/`、远端计算输出或凭据。
-- `README_PYPI.md` 渲染检查通过。
+- `docs/releases/pypi.md` 渲染检查通过。
 
 建议创建临时环境做安装测试：
 
@@ -197,7 +197,7 @@ python (Join-Path $codexHome 'skills\.system\skill-creator\scripts\quick_validat
 只暂存本次需要的文件：
 
 ```powershell
-git add README.md README.zh-CN.md README_PYPI.md CHANGELOG.md pyproject.toml
+git add README.md docs/overview.zh-CN.md docs/releases/pypi.md docs/releases/CHANGELOG.md pyproject.toml
 git add zstar tests docs README*.md MANIFEST.in
 git status --short
 git diff --cached --check

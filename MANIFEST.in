@@ -1,5 +1,7 @@
-include README*.md
-include CHANGELOG.md
+include README.md
+include docs/overview.zh-CN.md
+include docs/releases/pypi.md
+include docs/releases/CHANGELOG.md
 include CITATION.cff
 include docs/README.md
 include docs/agent_skill.md

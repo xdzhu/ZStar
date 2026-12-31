@@ -22,7 +22,7 @@
 
 ---
 
-[项目快速上手](../README.zh-CN.md#快速上手) | [按任务查找文档](README.zh-CN.md)
+[项目快速上手](overview.zh-CN.md#快速上手) | [按任务查找文档](README.zh-CN.md)
 
 ## 快速上手
 

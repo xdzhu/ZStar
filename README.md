@@ -15,9 +15,10 @@
 </p>
 
 <p align="center">
-  English | <a href="README.zh-CN.md">简体中文</a> |
+  English | <a href="docs/overview.zh-CN.md">简体中文</a> |
   <a href="docs/user_guide.md">Full manual</a> |
-  <a href="docs/README.en.pdf">PDF</a>
+  <a href="docs/README.en.pdf">PDF</a> |
+  <a href="docs/releases/CHANGELOG.md">Release notes</a>
 </p>
 
 ## Quick Start

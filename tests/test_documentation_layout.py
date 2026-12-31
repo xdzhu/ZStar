@@ -2,6 +2,7 @@
 
 from html.parser import HTMLParser
 from pathlib import Path
+from posixpath import relpath
 import re
 import unittest
 from urllib.parse import urlsplit, unquote
@@ -21,9 +22,22 @@ class LocalImageParser(HTMLParser):
 
 
 class DocumentationLayoutTests(unittest.TestCase):
+    def test_bilingual_navigation_and_release_files(self):
+        english = (ROOT / "README.md").read_text(encoding="utf-8")
+        chinese = (ROOT / "docs/overview.zh-CN.md").read_text(encoding="utf-8")
+        self.assertIn('href="docs/overview.zh-CN.md"', english)
+        self.assertIn('href="../README.md"', chinese)
+        self.assertIn('href="docs/releases/CHANGELOG.md"', english)
+        self.assertIn('href="releases/CHANGELOG.md"', chinese)
+        manifest = (ROOT / "MANIFEST.in").read_text(encoding="utf-8").splitlines()
+        for page in ("docs/overview.zh-CN.md", "docs/releases/CHANGELOG.md", "docs/releases/pypi.md"):
+            with self.subTest(page=page):
+                self.assertTrue((ROOT / page).is_file())
+                self.assertIn(f"include {page}", manifest)
+
     def test_homepages_keep_the_stepwise_sic_workflow_at_about_one_third_length(self):
         for name, guide in (("README.md", "user_guide.md"),
-                            ("README.zh-CN.md", "user_guide.zh-CN.md")):
+                            ("docs/overview.zh-CN.md", "user_guide.zh-CN.md")):
             with self.subTest(name=name):
                 text = (ROOT / name).read_text(encoding="utf-8")
                 manual = (ROOT / "docs" / guide).read_text(encoding="utf-8")
@@ -36,14 +50,14 @@ class DocumentationLayoutTests(unittest.TestCase):
                     "zstar bec pre --stru STRU", "zstar bec run", "zstar bec post",
                     "zstar spectra pre --root spectra --response .",
                     "zstar spectra run --root spectra", "zstar spectra post --root spectra",
-                    "zstar skill install", f"docs/{guide}",
+                    "zstar skill install", relpath(f"docs/{guide}", Path(name).parent.as_posix()),
                 ):
                     self.assertIn(snippet, text)
                 self.assertNotIn("--calculator abacus", text)
                 self.assertNotIn("cd zstar\n", text)
 
     def test_homepages_preserve_core_scope_results_and_validation_figures(self):
-        for name in ("README.md", "README.zh-CN.md"):
+        for name in ("README.md", "docs/overview.zh-CN.md"):
             with self.subTest(name=name):
                 text = (ROOT / name).read_text(encoding="utf-8")
                 for snippet in (
@@ -60,12 +74,12 @@ class DocumentationLayoutTests(unittest.TestCase):
                     "potential_examples_2d.png",
                 ):
                     path = f"docs/paper_figures/{image}"
-                    self.assertIn(path, text)
+                    self.assertIn(relpath(path, Path(name).parent.as_posix()), text)
                     self.assertTrue((ROOT / path).is_file())
 
     def test_sic_agent_prompts_install_the_current_skill_from_github_first(self):
         pages = (
-            "README.md", "README.zh-CN.md", "README_PYPI.md",
+            "README.md", "docs/overview.zh-CN.md", "docs/releases/pypi.md",
             "docs/README.md", "docs/README.zh-CN.md",
             "docs/user_guide.md", "docs/user_guide.zh-CN.md",
             "docs/agent_skill.md", "docs/agent_skill.zh-CN.md",

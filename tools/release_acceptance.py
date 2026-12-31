@@ -16,8 +16,8 @@ def snapshot(repo, destination):
         ['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'],
         cwd=repo).decode().split('\0')
     folders = {'zstar', 'tests', 'tools', 'docs', 'examples', '.github'}
-    files = {'pyproject.toml', 'MANIFEST.in', 'LICENSE', 'CHANGELOG.md',
-             'CITATION.cff', 'README.md', 'README.zh-CN.md', 'README_PYPI.md',
+    files = {'pyproject.toml', 'MANIFEST.in', 'LICENSE',
+             'CITATION.cff', 'README.md',
              '.gitattributes', '.gitignore'}
     excluded = {'__pycache__', '.pytest_cache', 'work', 'node_modules'}
     records = {}

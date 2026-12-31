@@ -659,7 +659,8 @@ export OMP_NUM_THREADS=${OMP_NUM_THREADS:-1}
         source = ROOT / "docs" / name
         if source.is_file(): copy_file(source, BUNDLE / "docs" / name)
     for name in (
-        "README.md", "README.zh-CN.md", "README_PYPI.md", "CHANGELOG.md",
+        "README.md", "docs/overview.zh-CN.md",
+        "docs/releases/pypi.md", "docs/releases/CHANGELOG.md",
         "CITATION.cff", "LICENSE", "MANIFEST.in", "pyproject.toml",
     ):
         copy_file(ROOT / name, BUNDLE / "source_snapshot" / name)

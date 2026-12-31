@@ -1,7 +1,7 @@
 # ZStar Documentation
 
 [简体中文](README.zh-CN.md) | [Project overview](../README.md) |
-[English PDF](README.en.pdf) | [Chinese PDF](README.zh-CN.pdf)
+[English PDF](README.en.pdf) | [Chinese PDF](README.zh-CN.pdf) | [Release notes](releases/CHANGELOG.md)
 
 [Full user manual](user_guide.md) covers the complete workflows, physical
 conventions, representative results, and validation figures. Start with the

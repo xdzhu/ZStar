@@ -46,7 +46,7 @@ jobs:
           from pathlib import Path
           tag = os.environ['RELEASE_TAG']
           version = tag.removeprefix('v')
-          lines = Path('CHANGELOG.md').read_text().splitlines()
+          lines = Path('docs/releases/CHANGELOG.md').read_text(encoding='utf-8').splitlines()
           start = next(i for i, line in enumerate(lines) if line.startswith(f'## {version} -'))
           end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith('## ')), len(lines))
           notes = '\n'.join(lines[start + 1:end]).strip()
