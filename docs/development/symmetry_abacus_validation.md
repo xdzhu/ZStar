@@ -59,10 +59,10 @@ reproduced the first develop build's raw and projected charges, dielectric
 tensor and optical frequencies. All four builds passed ABACUS input validation
 with the standard, explicit-precision and disabled matrix output settings.
 
-The 0.4.1 wheel also replayed the original three saved runs. The BORN files
-matched byte for byte and the raw and projected charges and frequencies
-matched the original results. This covers the
-nonmagnetic LCAO text-CSR workflow. Spin-polarized, spinor and binary
+The 0.4.1 wheel replayed the saved calculations from all four builds.
+For each build, the BORN file matched its reference byte for byte. The
+raw and projected charges and frequencies matched the corresponding
+reference results. This covers the nonmagnetic LCAO text-CSR workflow. Spin-polarized, spinor and binary
 matrix formats need separate validation.
 
 See [output filenames and troubleshooting](../workflow_diagnostics.md)

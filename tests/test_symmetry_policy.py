@@ -49,6 +49,23 @@ def test_archived_default_plans(name, group_size, count):
         assert all(np.array_equal(p, np.arange(len(atoms))) for _, p in ops)
 
 
+def test_in2se3_audit_uses_one_default_call(monkeypatch):
+    from types import SimpleNamespace
+
+    from tools.shared_response import audit_in2se3 as audit
+
+    calls = []
+
+    def identify(cell, *, symprec):
+        calls.append(symprec)
+        return SimpleNamespace(international="Cm", number=8)
+
+    monkeypatch.setattr(audit.spglib, "get_symmetry_dataset", identify)
+    atoms = SimpleNamespace(cell=None, scaled_positions=None, numbers=None)
+    assert audit.symmetry_summary(atoms) == {"0.001": {"symbol": "Cm", "number": 8}}
+    assert calls == [DEFAULT_SYMPREC]
+
+
 def test_near_cubic_representation_is_closed_and_does_not_snap_cell(tmp_path):
     cell = np.diag([4.0, 4.00003, 3.99998])
     atoms = PhonopyAtoms(symbols=["Si"], cell=cell, scaled_positions=[[0, 0, 0]])
